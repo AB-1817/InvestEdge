@@ -108,4 +108,4 @@ deploy/    Cloud Run notes
 docs/      architecture, backtesting limits
 ```
 
-Built by Team Maharudra.
+A personal project by Akash and Rushikesh Kedar.
