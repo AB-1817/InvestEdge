@@ -8,6 +8,25 @@ export interface IndexQuote {
   as_of: string;
 }
 export type IndexResult = IndexQuote | Unavailable;
+export type NiftyRange = "1mo" | "6mo" | "1y";
+export interface NiftyHistory {
+  symbol: string;
+  range: NiftyRange;
+  points: { date: string; close: number }[];
+  last_close: number;
+  day_change_pct: number;
+  range_change_pct: number;
+  source: string;
+  as_of: string;
+}
+/** Public: daily Nifty 50 closes for the landing page. */
+export const useNiftyHistory = (range: NiftyRange) =>
+  useQuery({
+    queryKey: ["nifty-history", range],
+    queryFn: ({ signal }) => apiFetch<NiftyHistory | Unavailable>(`/api/market/nifty-history?range=${range}`, { signal }),
+    staleTime: 5 * 60_000,
+  });
+
 export interface Indices {
   nifty?: IndexResult;
   sensex?: IndexResult;

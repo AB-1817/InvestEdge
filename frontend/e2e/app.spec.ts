@@ -98,3 +98,30 @@ test("legal pages are readable without signing in", async ({ page }) => {
   await page.goto("/ai-disclosure");
   await expect(page.getByRole("heading", { name: /ai use disclosure/i })).toBeVisible();
 });
+
+test.describe("landing Nifty 50 card", () => {
+  const stubSupabase = (page: import("@playwright/test").Page) =>
+    page.route("http://supabase.test/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+
+  test("shows the provider's closes with source and time", async ({ page }) => {
+    await stubSupabase(page);
+    const points = Array.from({ length: 22 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, close: 1000 + i * 3 }));
+    await page.route("http://api.test/api/market/nifty-history*", (r) =>
+      r.fulfill({ json: { symbol: "NIFTY 50", range: "1mo", points, last_close: 1063, day_change_pct: 0.28, range_change_pct: 6.3, source: "stub-provider", as_of: "2026-12-22T10:00:00Z" } }),
+    );
+    await page.goto("/");
+    await expect(page.getByText("1,063.00")).toBeVisible();
+    await expect(page.getByText(/source: stub-provider · close of 22 Dec 2026/)).toBeVisible();
+    await expect(page.getByRole("img", { name: /Nifty 50 daily closes/ })).toBeVisible();
+  });
+
+  test("says data is unavailable instead of drawing a chart", async ({ page }) => {
+    await stubSupabase(page);
+    await page.route("http://api.test/api/market/nifty-history*", (r) =>
+      r.fulfill({ json: { status: "unavailable", source: "market-data providers", as_of: "2026-12-22T10:00:00Z", range: "1mo", points: [] } }),
+    );
+    await page.goto("/");
+    await expect(page.getByText("Data unavailable", { exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Nifty 50 daily closes/ })).toHaveCount(0);
+  });
+});

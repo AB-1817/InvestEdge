@@ -25,7 +25,7 @@ def bearer(**kw):
 # ── Policy ───────────────────────────────────────────────────────────────────
 
 def test_public_routes_need_no_token():
-    for path in ("/health", "/healthz", "/api/market/indices", "/api/news?symbol=TCS"):
+    for path in ("/health", "/healthz", "/api/market/indices", "/api/market/nifty-history", "/api/news?symbol=TCS"):
         assert client.get(path, headers=ANON).status_code != 401, path
 
 
@@ -48,7 +48,7 @@ def test_every_registered_route_is_deliberately_classified():
             if auth.classify(path, m) == "public":
                 public.add((m, path))
     assert public == {("GET", "/"), ("GET", "/health"), ("GET", "/healthz"), ("GET", "/readyz"),
-                      ("GET", "/api/market/indices"), ("GET", "/api/news"),
+                      ("GET", "/api/market/indices"), ("GET", "/api/market/nifty-history"), ("GET", "/api/news"),
                       ("GET", "/docs"), ("GET", "/redoc"), ("GET", "/openapi.json")}
 
 

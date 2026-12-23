@@ -3,6 +3,7 @@ import { NAV_GROUPS, NAV_ITEMS } from "../routes";
 import { useTheme } from "../theme";
 import { DISCLAIMER_TEXT } from "./Disclaimer";
 import s from "./Landing.module.css";
+import NiftyCard from "./NiftyCard";
 import { ICONS, Icon } from "./TopNav";
 import { SkipLink } from "./ui/States";
 import { Wordmark } from "./Wordmark";
@@ -36,39 +37,6 @@ const FAQ = [
   { q: "What happens when data is missing?", a: "You see “Data unavailable” with the source that was tried and when. The app never fills the gap with an estimate or an old cached figure presented as current." },
   { q: "Do you keep my portfolio?", a: "Holdings typed into the Portfolio tool are processed for that request and not saved to a portfolio table. Chat messages are stored so a conversation keeps its context." },
 ];
-
-function Anatomy() {
-  return (
-    <figure className={s.anatomy} aria-labelledby="anatomy-cap">
-      <div className={s.specimen}>
-        <div className={s.specHead}>
-          <span>Nifty 50</span>
-          <span className={s.marker} data-n="1">1</span>
-        </div>
-        <div className={s.specValue} aria-hidden="true">
-          <span className={s.ghost} />
-          <span className={s.marker} data-n="2">2</span>
-        </div>
-        <div className={s.specMeta}>
-          <span className="mono">source: market-data provider</span>
-          <span className="mono">as of: time fetched, IST</span>
-          <span className={s.marker} data-n="3">3</span>
-        </div>
-        <div className={s.specState}>
-          <span className={s.stateChip}>Data unavailable</span>
-          <span className={s.marker} data-n="4">4</span>
-        </div>
-      </div>
-      <ol className={s.notes}>
-        <li><b>What it is.</b> The instrument or company, by its exchange name.</li>
-        <li><b>The figure.</b> Shown only when a source actually answered.</li>
-        <li><b>Where and when.</b> The provider and the moment it was fetched.</li>
-        <li><b>Or, honestly, nothing.</b> What you see instead of a guess.</li>
-      </ol>
-      <figcaption id="anatomy-cap" className={s.cap}>How every number in InvestEdge is presented. This page shows no market data on purpose.</figcaption>
-    </figure>
-  );
-}
 
 export default function Landing() {
   const { dark, toggle } = useTheme();
@@ -111,7 +79,7 @@ export default function Landing() {
             </div>
             <p className={s.fine}>For research and education. Not investment advice.</p>
           </div>
-          <Anatomy />
+          <NiftyCard />
         </section>
 
         <section id="how" className={s.section} aria-labelledby="how-h">

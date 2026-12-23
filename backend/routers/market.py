@@ -3,6 +3,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 import common
@@ -254,3 +255,40 @@ async def market_indices():
         return cached
     return await get_indices_live()
 
+
+
+# ─── Public: Nifty 50 daily closes for the landing page ─────────────────────────
+# Fixed symbol and a fixed set of ranges, so this public route can't be used to pull arbitrary data.
+NIFTY_RANGES = {"1mo": "1mo", "6mo": "6mo", "1y": "1y"}
+
+
+@router.get("/api/market/nifty-history")
+async def nifty_history(range: str = "1mo") -> dict[str, Any]:
+    if range not in NIFTY_RANGES:
+        raise HTTPException(422, detail=f"range must be one of {', '.join(NIFTY_RANGES)}")
+    key = f"nifty_history_{range}"
+    cached = get_cached(key)
+    if cached:
+        return cached
+    try:
+        df = await asyncio.to_thread(_ohlcv, "^NSEI", NIFTY_RANGES[range])
+    except HTTPException as e:
+        logger.warning("Nifty history unavailable: %s", e.detail)
+        return {**unavailable("market-data providers", "no provider returned Nifty 50 history"), "range": range, "points": []}
+    closes = df["close"].dropna()
+    if len(closes) < 2:
+        return {**unavailable(df.attrs.get("source", "market-data providers"), "not enough history"), "range": range, "points": []}
+    last, prev = float(closes.iloc[-1]), float(closes.iloc[-2])
+    first = float(closes.iloc[0])
+    data = {
+        "symbol": "NIFTY 50",
+        "range": range,
+        "points": [{"date": d, "close": round(float(v), 2)} for d, v in zip(pd.DatetimeIndex(closes.index).strftime("%Y-%m-%d"), closes, strict=True)],
+        "last_close": round(last, 2),
+        "day_change_pct": round((last / prev - 1) * 100, 2),
+        "range_change_pct": round((last / first - 1) * 100, 2),
+        "source": df.attrs.get("source"),
+        "as_of": df.attrs.get("as_of"),
+    }
+    set_cached(key, data, ttl_seconds=900)
+    return data

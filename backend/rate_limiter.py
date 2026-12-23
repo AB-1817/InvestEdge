@@ -36,6 +36,7 @@ RATE_LIMIT_TIERS = {
     "/api/portfolio": (30, "medium"),
     "/api/earnings/predict": (30, "medium"),
     "/api/market/regime": (60, "low"),
+    "/api/market/nifty-history": (30, "medium_public"),
     "/api/backtest/strategies": (60, "low"),
     "/api/backtest/signal-evidence": (30, "low"),
 }

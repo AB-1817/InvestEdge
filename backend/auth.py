@@ -23,7 +23,7 @@ ASYMMETRIC_ALGS = {"RS256", "ES256", "EdDSA"}
 
 PUBLIC_EXACT = {"/", "/health", "/healthz", "/readyz", "/docs", "/redoc", "/openapi.json"}
 PUBLIC_PREFIXES = ("/assets",)
-PUBLIC_GET = {"/api/market/indices", "/api/news"}
+PUBLIC_GET = {"/api/market/indices", "/api/market/nifty-history", "/api/news"}
 ADMIN_PREFIXES = ("/api/v2/rag/ingest", "/api/track-record/evaluate", "/api/v2/metrics")
 
 # Estimated LLM tokens charged per call to these paths (chat settles to actual usage).

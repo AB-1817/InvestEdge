@@ -296,6 +296,28 @@ def test_indices_carry_provider_source():
     assert d["nifty"]["source"] == "test-fixture" and d["nifty"]["as_of"]
 
 
+def test_nifty_history_returns_dated_closes_with_provenance():
+    from common import _CACHE
+    _CACHE.clear()
+    d = client.get("/api/market/nifty-history?range=1mo").json()
+    assert d["source"] == "test-fixture" and d["as_of"]
+    assert len(d["points"]) >= 2 and d["last_close"] == d["points"][-1]["close"]
+    dates = [p["date"] for p in d["points"]]
+    assert dates == sorted(dates)
+
+
+def test_nifty_history_unavailable_without_provider_data():
+    from common import _CACHE
+    _CACHE.clear()
+    set_market_data(_dead_service())
+    d = client.get("/api/market/nifty-history").json()
+    assert d["status"] == "unavailable" and d["points"] == [] and "last_close" not in d
+
+
+def test_nifty_history_rejects_other_ranges():
+    assert client.get("/api/market/nifty-history?range=10y").status_code == 422
+
+
 def test_fundamentals_unavailable_in_production_like_setup():
     set_market_data(MarketDataService([Scripted("a", None)], MemoryCache()))   # no fundamentals capability
     r = client.post("/api/opportunity", json={"symbol": "TCS"})
