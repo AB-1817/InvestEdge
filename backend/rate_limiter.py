@@ -23,10 +23,8 @@ logger = logging.getLogger("investedge.ratelimit")
 # path prefix -> (max requests per minute, tier name)
 RATE_LIMIT_TIERS = {
     "/api/chat": (10, "very_high"),
-    "/api/radar": (5, "very_high_radar"),
     "/api/backtest/run": (10, "very_high_backtest"),
     "/api/news/synthesize": (10, "very_high"),
-    "/api/video/generate": (5, "very_high_video"),
     "/api/v2/rag/ingest": (5, "very_high_rag_ingest"),
     "/api/v2/rag/query": (30, "medium_rag"),
     "/api/v2/agent/query": (20, "medium_agent"),
@@ -46,9 +44,7 @@ WINDOW_SECONDS = 60.0
 _PREFIXES_LONGEST_FIRST = sorted(RATE_LIMIT_TIERS, key=len, reverse=True)
 
 HEAVY_SEMAPHORES = {
-    "/api/radar": asyncio.Semaphore(3),
     "/api/backtest/run": asyncio.Semaphore(5),
-    "/api/video/generate": asyncio.Semaphore(2),
 }
 _HEAVY_LONGEST_FIRST = sorted(HEAVY_SEMAPHORES, key=len, reverse=True)
 SEMAPHORE_WAIT_SECONDS = 5.0

@@ -13,7 +13,7 @@ import logging
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
-import yfinance as yf
+from fastapi import HTTPException
 from .embeddings import get_embedding_provider, BaseEmbeddingProvider
 from .store import ChromaVectorStore, Document, BaseVectorStore
 
@@ -159,18 +159,22 @@ class IngestionEngine:
     def ingest_structured_fundamentals(self, symbol: str, info: Optional[Dict[str, Any]] = None) -> int:
         """
         Renders structured fundamental data into a templated document and indexes it.
-        Metadata: symbol, source='yfinance', doc_type='fundamentals'.
+        Metadata: symbol, source=<provider name>, doc_type='fundamentals'. Indexes nothing if no provider has data.
         """
         clean_sym = symbol.upper().replace(".NS", "").replace(".BO", "").strip()
         ticker = clean_sym + ".NS"
 
+        provider = "provided"
         if info is None:
+            from data import get_market_data
             try:
-                t = yf.Ticker(ticker)
-                info = t.info or {}
-            except Exception as e:
-                logger.warning(f"Could not fetch fundamentals for {symbol}: {e}")
-                info = {}
+                res = get_market_data().fundamentals(ticker)
+                info, provider = res.info, res.source
+            except HTTPException as e:
+                logger.warning(f"No fundamentals for {symbol}: {e.detail}")
+                return 0
+        if not info:
+            return 0
 
         cur_price = info.get("currentPrice") or info.get("regularMarketPrice") or "N/A"
         target_mean = info.get("targetMeanPrice") or "N/A"
@@ -203,10 +207,10 @@ class IngestionEngine:
             text=templated_doc,
             metadata={
                 "symbol": clean_sym,
-                "source": "yfinance Fundamentals",
+                "source": f"{provider} fundamentals",
                 "published_at": datetime.now().isoformat(),
                 "doc_type": "fundamentals",
-                "url": f"https://finance.yahoo.com/quote/{ticker}",
+                "url": "",
                 "title": f"{clean_sym} Fundamental Metrics",
                 "chunk_id": chunk_id,
             }
@@ -242,12 +246,8 @@ class IngestionEngine:
                     f"Management Highlights: {highlights}"
                 )
         else:
-            # Generate templated quarterly baseline from yfinance
-            reports.append(
-                f"QUARTERLY RESULTS REPORT: {clean_sym}\n"
-                f"Recent corporate filings reflect consistent operational execution on NSE India.\n"
-                f"Track earnings dates and disclosures via exchange compliance feeds."
-            )
+            # No structured results supplied: index nothing rather than invent a summary.
+            return 0
 
         docs = []
         now_str = datetime.now().isoformat()

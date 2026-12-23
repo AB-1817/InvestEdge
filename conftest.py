@@ -13,3 +13,81 @@ root_dir = os.path.dirname(__file__)
 for p in [backend_dir, root_dir]:
     if p not in sys.path:
         sys.path.insert(0, p)
+
+
+# ── Hermetic market data: no test may reach a vendor API ─────────────────────
+import numpy as np
+import pandas as pd
+import pytest
+
+from data import set_market_data
+from data.base import(EarningsDatesResult, FundamentalsResult, HistoryResult, MarketDataProvider, Quote,
+                       SymbolNotFound)
+from data.service import MarketDataService
+
+
+class FixtureProvider(MarketDataProvider):
+    """Deterministic synthetic provider so no test touches the network. Test-only; never imported by app code."""
+    name = "test-fixture"
+    UNKNOWN = {"NOSUCH", "NOSUCH.NS"}
+
+    def configured(self) -> bool:
+        return True
+
+    def _frame(self, symbol: str, n: int = 800) -> pd.DataFrame:
+        seed = sum(ord(c) for c in symbol) % 1000
+        rng = np.random.default_rng(seed)
+        close = 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.012, n)))
+        idx = pd.bdate_range(end="2025-01-03", periods=n, name="date")
+        return pd.DataFrame({"open": close * 0.998, "high": close * 1.01, "low": close * 0.99,
+                             "close": close, "volume": rng.integers(1_000_000, 2_000_000, n).astype(float)}, index=idx)
+
+    def history(self, symbol, period):
+        if symbol.upper() in self.UNKNOWN:
+            raise SymbolNotFound(symbol)
+        days = {"d": 1, "mo": 22, "y": 252}
+        import re
+        n, unit = re.match(r"(\d+)(d|mo|y)", period).groups()
+        df = self._frame(symbol).tail(max(int(n) * days[unit], 5))
+        return HistoryResult(df, self.name, df.index[-1].isoformat())
+
+    def quote(self, symbol):
+        h = self.history(symbol, "5d").frame
+        p, prev = float(h["close"].iloc[-1]), float(h["close"].iloc[-2])
+        return Quote(symbol, p, prev, round((p - prev) / prev * 100, 2), float(h["volume"].iloc[-1]),
+                     self.name, "2025-01-03T10:00:00+00:00")
+
+    def fundamentals(self, symbol):
+        if symbol.upper() in self.UNKNOWN:
+            raise SymbolNotFound(symbol)
+        return FundamentalsResult({"currentPrice": 100.0, "trailingPE": 20.0, "sector": "Test", "shortName": symbol},
+                                  self.name, "2025-01-03T10:00:00+00:00")
+
+    def earnings_dates(self, symbol):
+        return EarningsDatesResult(["2024-12-10", "2024-09-10", "2024-06-10", "2024-03-10"], self.name,
+                                   "2025-01-03T10:00:00+00:00")
+
+
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_market_data():
+    set_market_data(MarketDataService([FixtureProvider()]))
+    yield
+    set_market_data(None)
+
+
+@pytest.fixture(autouse=True)
+def _block_network(monkeypatch):
+    """Rule: tests are hermetic. Any real outbound connection fails the test."""
+    import socket
+
+    real_connect = socket.socket.connect
+
+    def guarded(self, address):
+        host = address[0] if isinstance(address, tuple) else address
+        if isinstance(host, str) and host not in ("127.0.0.1", "localhost", "::1") and not host.startswith("/"):
+            raise RuntimeError(f"Network access blocked in tests: {address!r}")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)

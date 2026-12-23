@@ -37,6 +37,6 @@ npm-debug.log*
 !.env.example
 *.db
 investedge.db
-backend/data/
-data/
+backend/data/chroma_db/
+/data/
 evals/results/

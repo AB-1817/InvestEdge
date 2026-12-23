@@ -187,6 +187,8 @@ async def _call_groq(messages: List[Dict[str, Any]], trace_id: str) -> Dict[str,
             msg = res.json().get("error", {}).get("message") or f"status {res.status_code}"
         except Exception:
             msg = f"status {res.status_code}"
+        for k in settings.groq_keys:
+            msg = msg.replace(k, "[redacted]")
         _record(trace_id, settings.chat_model, 0, 0, latency_ms, "error", msg)
         raise HTTPException(status_code=502, detail=f"LLM Service Error: {msg}")
 

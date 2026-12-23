@@ -1,6 +1,8 @@
 import pandas as pd
 import numpy as np
-import yfinance as yf
+from fastapi import HTTPException
+
+from data import get_market_data
 from typing import Dict, Any, List
 
 from models_ledger import EarningsEventStudyItem, EarningsEventStudyResponse
@@ -24,29 +26,17 @@ def get_earnings_event_study(symbol: str) -> EarningsEventStudyResponse:
     disp_name = symbol.upper().replace(".NS", "").replace(".BO", "")
 
     try:
-        t = yf.Ticker(ticker)
-        raw = yf.download(ticker, period="3y", interval="1d", progress=False, auto_adjust=True)
-        if raw.empty or len(raw) < 50:
+        svc = get_market_data()
+        hist = svc.history(ticker, "3y")
+        raw = hist.frame
+        if len(raw) < 50:
             raise ValueError(f"Insufficient price history for {symbol}")
-
-        df = flatten_cols(raw)
-        df_close = df["close"]
+        df_close = raw["close"]
         df_dates = [str(d)[:10] for d in raw.index]
 
-        # Get historical earnings dates
-        event_dates = []
-        try:
-            ed = t.earnings_dates
-            if ed is not None and not ed.empty:
-                event_dates = [str(d)[:10] for d in ed.index[:12]]
-        except Exception:
-            pass
-
-        # Fallback to quarterly sampling if earnings_dates is unpopulated in yfinance
-        if not event_dates:
-            n_bars = len(df_dates)
-            step = 63  # ~63 trading days per quarter
-            event_dates = [df_dates[i] for i in range(step, n_bars - 15, step)]
+        # Real announcement dates only. Evenly spaced "quarters" are not earnings events,
+        # so when no provider supplies dates the study is reported as unavailable.
+        event_dates = svc.earnings_dates(ticker).dates
 
         events: List[EarningsEventStudyItem] = []
 
@@ -114,6 +104,19 @@ def get_earnings_event_study(symbol: str) -> EarningsEventStudyResponse:
             event_history=events,
             disclosure=disclosure,
             classification="HISTORICAL EARNINGS EVENT STUDY — DATA LIMITED"
+        )
+    except HTTPException as e:
+        return EarningsEventStudyResponse(
+            symbol=disp_name,
+            display_name=disp_name,
+            total_events=0,
+            avg_post_1d_gap_pct=0.0,
+            avg_post_5d_return_pct=0.0,
+            avg_post_15d_return_pct=0.0,
+            positive_event_pct=0.0,
+            event_history=[],
+            disclosure=f"Data unavailable: no provider could supply prices or earnings dates for {disp_name} ({e.detail}).",
+            classification="DATA UNAVAILABLE"
         )
     except Exception as e:
         return EarningsEventStudyResponse(

@@ -1,4 +1,3 @@
-import yfinance as yf
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
@@ -31,7 +30,8 @@ def nse_ticker(symbol: str) -> str:
 def fetch_historical_ohlcv(symbol: str, period: str = "3y", force_refresh: bool = False) -> pd.DataFrame:
     """
     Fetches and cleans historical OHLCV data for a given symbol and period.
-    Uses an in-memory TTL cache to prevent redundant yfinance API calls.
+    Served by the market-data layer (broker candles are NOT split/dividend adjusted).
+    Uses an in-memory TTL cache to prevent redundant provider calls.
     """
     ticker = nse_ticker(symbol)
     cache_key = f"{ticker}_{period}"
@@ -43,11 +43,12 @@ def fetch_historical_ohlcv(symbol: str, period: str = "3y", force_refresh: bool 
             return cached_df.copy()
 
     try:
-        raw = yf.download(ticker, period=period, interval="1d", progress=False, auto_adjust=True)
-        if raw.empty or len(raw) < 20:
+        from data import get_market_data
+        raw = get_market_data().history(ticker, period).frame
+        if len(raw) < 20:
             raise ValueError(f"Insufficient historical data returned for {ticker} (period: {period}).")
 
-        df = _flatten_cols(raw)
+        df = _flatten_cols(raw.copy())
         
         # Data Quality Validation & Cleaning
         # Drop rows where close is missing or non-positive

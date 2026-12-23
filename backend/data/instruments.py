@@ -1,0 +1,70 @@
+"""Daily NSE equity instrument master (Upstox public file). Feeds symbol validation and key lookup."""
+import gzip
+import json
+import logging
+from datetime import datetime, timezone
+from typing import Dict, Optional
+
+import httpx
+
+import symbols
+
+logger = logging.getLogger("investedge.data.instruments")
+
+NSE_MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+
+# Index keys are fixed identifiers, not part of the equity master.
+UPSTOX_INDEX_KEYS = {
+    "^NSEI": "NSE_INDEX|Nifty 50",
+    "^NSEBANK": "NSE_INDEX|Nifty Bank",
+    "^BSESN": "BSE_INDEX|SENSEX",
+}
+
+
+class InstrumentMaster:
+    def __init__(self) -> None:
+        self._by_symbol: Dict[str, dict] = {}
+        self.loaded_at: Optional[str] = None
+        self.source = "upstox-instrument-master"
+
+    def __len__(self) -> int:
+        return len(self._by_symbol)
+
+    def load_rows(self, rows: list) -> int:
+        out: Dict[str, dict] = {}
+        for r in rows:
+            if r.get("segment") != "NSE_EQ" or r.get("instrument_type") != "EQ":
+                continue
+            sym = (r.get("trading_symbol") or "").strip().upper()
+            key = r.get("instrument_key")
+            if sym and key:
+                out[sym] = {"instrument_key": key, "name": r.get("name"), "isin": r.get("isin")}
+        if not out:
+            raise ValueError("Instrument master contained no NSE equities")
+        self._by_symbol = out
+        self.loaded_at = datetime.now(timezone.utc).isoformat()
+        symbols.load_instrument_master(out.keys())
+        logger.info("Instrument master loaded: %d NSE equities", len(out))
+        return len(out)
+
+    def refresh(self, client: Optional[httpx.Client] = None, url: str = NSE_MASTER_URL) -> int:
+        c = client or httpx.Client(timeout=60)
+        try:
+            resp = c.get(url)
+            resp.raise_for_status()
+            rows = json.loads(gzip.decompress(resp.content))
+        finally:
+            if client is None:
+                c.close()
+        return self.load_rows(rows)
+
+    def upstox_key(self, symbol: str) -> Optional[str]:
+        s = symbol.upper()
+        if s in UPSTOX_INDEX_KEYS:
+            return UPSTOX_INDEX_KEYS[s]
+        base = s.replace(".NS", "").replace(".BO", "")
+        rec = self._by_symbol.get(base)
+        return rec["instrument_key"] if rec else None
+
+
+master = InstrumentMaster()

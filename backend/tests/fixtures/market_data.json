@@ -1,0 +1,27 @@
+{
+  "_note": "Hand-written from the vendors' public API documentation (response shapes only). Not recorded from live accounts.",
+  "upstox_instruments": [
+    {"segment": "NSE_EQ", "instrument_type": "EQ", "trading_symbol": "RELIANCE", "instrument_key": "NSE_EQ|INE002A01018", "name": "RELIANCE INDUSTRIES LTD", "isin": "INE002A01018"},
+    {"segment": "NSE_EQ", "instrument_type": "EQ", "trading_symbol": "TCS", "instrument_key": "NSE_EQ|INE467B01029", "name": "TATA CONSULTANCY SERV LT", "isin": "INE467B01029"},
+    {"segment": "NSE_FO", "instrument_type": "FUT", "trading_symbol": "RELIANCE24DECFUT", "instrument_key": "NSE_FO|12345"},
+    {"segment": "NSE_EQ", "instrument_type": "BE", "trading_symbol": "JUNKBE", "instrument_key": "NSE_EQ|INE000000001"}
+  ],
+  "upstox_quote": {"status": "success", "data": {"NSE_EQ:RELIANCE": {"last_price": 2510.5, "volume": 1200345, "ohlc": {"open": 2490.0, "high": 2520.0, "low": 2485.0, "close": 2480.0}}}},
+  "upstox_candles": {"status": "success", "data": {"candles": [
+    ["2025-01-03T00:00:00+05:30", 2480.0, 2500.0, 2470.0, 2495.0, 1000000, 0],
+    ["2025-01-02T00:00:00+05:30", 2450.0, 2490.0, 2440.0, 2480.0, 900000, 0],
+    ["2025-01-01T00:00:00+05:30", 2440.0, 2460.0, 2430.0, 2450.0, 800000, 0]
+  ]}},
+  "angel_login": {"status": true, "message": "SUCCESS", "data": {"jwtToken": "jwt-fixture"}},
+  "angel_scrip_master": [
+    {"token": "2885", "symbol": "RELIANCE-EQ", "name": "RELIANCE", "exch_seg": "NSE"},
+    {"token": "11536", "symbol": "TCS-EQ", "name": "TCS", "exch_seg": "NSE"},
+    {"token": "999", "symbol": "RELIANCE24DECFUT", "name": "RELIANCE", "exch_seg": "NFO"}
+  ],
+  "angel_candles": {"status": true, "message": "SUCCESS", "data": [
+    ["2025-01-01T00:00:00+05:30", 2440.0, 2460.0, 2430.0, 2450.0, 800000],
+    ["2025-01-02T00:00:00+05:30", 2450.0, 2490.0, 2440.0, 2480.0, 900000],
+    ["2025-01-03T00:00:00+05:30", 2480.0, 2500.0, 2470.0, 2495.0, 1000000]
+  ]},
+  "angel_quote": {"status": true, "data": {"fetched": [{"ltp": 2511.0, "close": 2480.0, "tradeVolume": 1200000}]}}
+}

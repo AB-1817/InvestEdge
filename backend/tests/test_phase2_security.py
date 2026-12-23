@@ -235,12 +235,12 @@ def test_invalid_symbol_body_rejected():
 
 
 def test_production_requires_config(monkeypatch):
-    for var in ("GROQ_API_KEY", "GROQ_API_KEY_2", "CORS_ORIGINS", "REDIS_URL"):
+    for var in ("GROQ_API_KEY", "GROQ_API_KEY_2", "CORS_ORIGINS", "REDIS_URL", "UPSTOX_ACCESS_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     s = Settings(ENVIRONMENT="production", _env_file=None)
     with pytest.raises(RuntimeError) as e:
         validate_for_startup(s)
-    for name in ("GROQ_API_KEY", "CORS_ORIGINS", "REDIS_URL"):
+    for name in ("GROQ_API_KEY", "CORS_ORIGINS", "REDIS_URL", "UPSTOX_ACCESS_TOKEN"):
         assert name in str(e.value)
-    ok = Settings(ENVIRONMENT="production", GROQ_API_KEY="k", CORS_ORIGINS="https://x.y", REDIS_URL="redis://r", _env_file=None)
+    ok = Settings(ENVIRONMENT="production", GROQ_API_KEY="k", CORS_ORIGINS="https://x.y", REDIS_URL="redis://r", UPSTOX_ACCESS_TOKEN="t", _env_file=None)
     validate_for_startup(ok)

@@ -228,7 +228,7 @@ TOOL_MARKET_REGIME = AgentTool(
 
 TOOL_NEWS_RAG = AgentTool(
     name="news_rag_search",
-    description="Performs semantic similarity search over financial news, corporate filings, Opportunity Radar block deals, and quarterly results, returning evidence with citations.",
+    description="Performs semantic similarity search over ingested financial news, filings and results, returning evidence with citations.",
     func=_tool_news_rag_search,
     parameters={
         "properties": {

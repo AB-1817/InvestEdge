@@ -26,14 +26,6 @@ export const ONBOARDING_STEPS = [
     description: "Search any NSE/BSE ticker for interactive price action charts, technical overlays (RSI, EMA 20/50, MACD), fundamental metrics, and AI intelligence summaries.",
   },
   {
-    id: "radar",
-    view: "radar",
-    targetSelector: "[data-onboarding-nav='radar']",
-    badge: "INSTITUTIONAL RADAR",
-    title: "Find Market Opportunities",
-    description: "Scan institutional bulk deals, insider trading movements, quarterly result surprises, and SEBI regulatory filings in real time.",
-  },
-  {
     id: "chat",
     view: "chat",
     targetSelector: "[data-onboarding-nav='chat']",

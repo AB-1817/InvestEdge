@@ -2,7 +2,7 @@ import os
 import asyncio
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
-import yfinance as yf
+from fastapi import HTTPException
 import pandas as pd
 import numpy as np
 
@@ -72,16 +72,17 @@ def _fetch_single_holding_diag(h) -> Optional[dict]:
     ticker = nse(sym)
 
     try:
-        t = yf.Ticker(ticker)
-        info = t.info or {}
-        raw = yf.download(ticker, period="3mo", interval="1d", progress=False, auto_adjust=True)
-        if raw.empty:
-            return None
-        df = flatten_cols(raw)
+        from data import get_market_data
+        svc = get_market_data()
+        try:
+            info = svc.fundamentals(ticker).info
+        except HTTPException:
+            info = {}  # sector/beta/PE stay None: no licensed fundamentals source
+        df = svc.history(ticker, "3mo").frame
         close = df["close"]
         rsi_v = sf(_rsi(close, 14).iloc[-1])
         cur_p = sf(close.iloc[-1])
-        sector = info.get("sector", "Diversified / Other")
+        sector = info.get("sector") or "Unknown"
         invested = qty * avg_cost
         current = qty * (cur_p or 0)
         pnl = round(current - invested, 2)

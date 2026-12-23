@@ -3,11 +3,9 @@ import Sidebar from "./components/Sidebar.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import ChatUI from "./components/ChatUI.jsx";
 import StocksAnalysis from "./components/StocksAnalysis.jsx";
-import OpportunityRadarNew from "./components/OpportunityRadarNew.jsx";
 import ChartIntelligence from "./components/ChartIntelligence.jsx";
 import Portfolio from "./components/Portfolio.jsx";
 import NewsRAG from "./components/NewsRAG.jsx";
-import VideoEngine from "./components/VideoEngine.jsx";
 import EarningsPredictor from "./components/EarningsPredictor.jsx";
 import MarketRegime from "./components/MarketRegime.jsx";
 import BacktestEngine from "./components/BacktestEngine.jsx";
@@ -57,11 +55,9 @@ const VIEWS = {
   home:        Dashboard,
   chat:        ChatUI,
   stocks:      StocksAnalysis,
-  radar:       OpportunityRadarNew,
   chart:       ChartIntelligence,
   portfolio:   Portfolio,
   news:        NewsRAG,
-  video:       VideoEngine,
   earnings:    EarningsPredictor,
   regime:      MarketRegime,
   backtest:    BacktestEngine,

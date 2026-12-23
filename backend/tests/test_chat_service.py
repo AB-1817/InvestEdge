@@ -39,7 +39,21 @@ def test_chat_proxy_secret_boundary(monkeypatch):
     reset_settings_cache()
     payload = {"message": "Test"}
 
+    class LeakyUpstreamError:
+        status_code = 401
+        is_success = False
+        headers = {"content-type": "application/json"}
+
+        def json(self):
+            return {"error": {"message": f"Invalid API key {test_key}"}}
+
+    async def mock_post(*args, **kwargs):
+        return LeakyUpstreamError()
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_post)
+
     res = client.post("/api/chat", json=payload)
+    assert res.status_code == 502
     res_str = res.text
     # Key must NEVER appear in response body
     assert test_key not in res_str

@@ -5,11 +5,9 @@ const BACKEND = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const MODULES = [
   { link: "chat", title: "Market Brain", desc: "Ask questions about Indian markets and get answers from retrieved sources.", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> },
-  { link: "radar", title: "Opportunity Radar", desc: "Scan recent public corporate events and filings, ranked by a rule-based activity score.", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg> },
   { link: "chart", title: "Chart Intelligence", desc: "Technical indicators: RSI, MACD, EMA crossovers, Bollinger Bands, and backtesting.", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
   { link: "portfolio", title: "Portfolio Engine", desc: "Track your holdings and review portfolio health metrics.", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg> },
   { link: "news", title: "News RAG", desc: "AI synthesis of live financial news — ask about any stock or sector and get instant intelligence.", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg> },
-  { link: "video", title: "Video Engine", desc: "Transcribe and analyze YouTube financial content for consensus and counter-narratives.", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><polygon points="10 8 16 12 10 16 10 8"/></svg> },
 ];
 
 const V = "var";
@@ -135,10 +133,6 @@ export default function Dashboard({ onNav }) {
               )}
             </p>
             <div style={{ display: "flex", gap: 12 }}>
-              <button onClick={() => onNav("radar")} style={{ padding: "10px 22px", background: "#ffffff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, color: "#047857", cursor: "pointer", fontFamily: "Inter, sans-serif", display: "flex", alignItems: "center", gap: 6 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                Scout Opportunities
-              </button>
               <button onClick={() => onNav("portfolio")} style={{ padding: "10px 22px", background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, fontSize: 13, fontWeight: 500, color: "#ffffff", cursor: "pointer", fontFamily: "Inter, sans-serif" }}>
                 View Portfolio
               </button>

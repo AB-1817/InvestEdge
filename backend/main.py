@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any, Literal
-import yfinance as yf
 import pandas as pd
 import numpy as np
 from datetime import datetime, timezone
@@ -67,7 +66,7 @@ from earnings_event_study import get_earnings_event_study
 from rate_limiter import RateLimitMiddleware
 from security import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from config import get_settings, validate_for_startup, testing
-from symbols import Symbol, validate_symbol, master_loaded
+from symbols import Symbol, validate_symbol
 from contextlib import asynccontextmanager
 
 def get_cors_origins() -> list:
@@ -86,14 +85,39 @@ def get_cors_origins() -> list:
         "http://localhost:4173"
     ]
 
+MASTER_REFRESH_SECONDS = 24 * 3600
+
+
+async def _load_instrument_master_at_startup() -> None:
+    """Production refuses to start without the instrument master; development warns."""
+    try:
+        n = await asyncio.to_thread(instrument_master.refresh)
+        logger.info("Instrument master ready (%d symbols).", n)
+    except Exception as e:
+        if get_settings().is_production:
+            raise RuntimeError(f"Instrument master could not be loaded: {e}") from e
+        logger.warning("Instrument master not loaded (%s): symbols are format-validated only.", e)
+
+
+async def _refresh_master_daily() -> None:
+    while True:
+        await asyncio.sleep(MASTER_REFRESH_SECONDS)
+        try:
+            await asyncio.to_thread(instrument_master.refresh)
+        except Exception:
+            logger.exception("Daily instrument master refresh failed; keeping yesterday's list")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if not testing():
         validate_for_startup()
-        if not master_loaded():
-            logger.warning("Instrument master not loaded: symbols are format-validated only.")
+        await _load_instrument_master_at_startup()
         asyncio.create_task(_warmup_background())
+        refresher = asyncio.create_task(_refresh_master_daily())
     yield
+    if not testing():
+        refresher.cancel()
 
 
 app = FastAPI(title="StockSense AI Backend", version="2.0.0", lifespan=lifespan)
@@ -203,6 +227,29 @@ def flatten_cols(df):
         "Close": "close", "Volume": "volume", "Adj Close": "adj_close"
     })
 
+from data import get_market_data, DataUnavailable, SymbolNotFound  # noqa: E402
+from data import master as instrument_master  # noqa: E402
+from config import get_settings  # noqa: E402
+
+
+def _ohlcv(symbol: str, period: str) -> pd.DataFrame:
+    """Daily OHLCV from the market-data layer. Raises DataUnavailable (503) / SymbolNotFound (404)."""
+    r = get_market_data().history(symbol, period)
+    df = r.frame.copy()
+    df.attrs["source"], df.attrs["as_of"] = r.source, r.as_of
+    return df
+
+
+def _fundamentals(symbol: str) -> dict:
+    """Fundamentals/analyst fields. Only a dev provider supplies them today, so production gets 503."""
+    return get_market_data().fundamentals(symbol).info
+
+
+@app.exception_handler(DataUnavailable)
+async def _data_unavailable_handler(request: Request, exc: DataUnavailable):
+    return JSONResponse(status_code=503, content=exc.to_payload())
+
+
 # ─── In-memory Cache & Warmup ──────────────────────────────────────────────────
 _CACHE: Dict[str, dict] = {}
 
@@ -244,9 +291,6 @@ async def _warmup_background():
     except Exception as e:
         logger.warning(f"Warmup notice: {e}")
 
-# ─── Opportunity Radar ─────────────────────────────────────────────────────────
-from opportunity_radar.router import router as opportunity_radar_router
-app.include_router(opportunity_radar_router)
 
 # ─── 1. Chart Pattern Detection (Module 2) ────────────────────────────────────
 
@@ -258,11 +302,8 @@ class PatternReq(BaseModel):
 async def detect_patterns(req: PatternReq):
     ticker = nse(req.symbol)
     try:
-        raw = yf.download(ticker, period=req.period, interval="1d", progress=False, auto_adjust=True)
-        if raw.empty:
-            raise HTTPException(404, f"No data found for {ticker}")
-
-        df = flatten_cols(raw)
+        df = _ohlcv(ticker, req.period)
+        data_src, data_as_of = df.attrs["source"], df.attrs["as_of"]
         close = df["close"]
         high  = df["high"]
         low   = df["low"]
@@ -450,6 +491,8 @@ async def detect_patterns(req: PatternReq):
             "backtest": backtest_str,
             "chart": chart_data,
             "generated_at": datetime.now().isoformat(),
+            "source": data_src,
+            "as_of": data_as_of,
         }
 
     except HTTPException:
@@ -466,8 +509,8 @@ class OppReq(BaseModel):
 async def fundamental_analysis(req: OppReq):
     ticker = nse(req.symbol)
     try:
-        t = yf.Ticker(ticker)
-        info = t.info or {}
+        fres = get_market_data().fundamentals(ticker)
+        info = fres.info
 
         cur_p        = sf(info.get("currentPrice") or info.get("regularMarketPrice"))
         target_mean  = sf(info.get("targetMeanPrice"))
@@ -581,6 +624,8 @@ async def fundamental_analysis(req: OppReq):
             "generated_at": datetime.now().isoformat(),
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(500, f"Error fetching fundamentals for {ticker}: {str(e)}")
 
@@ -597,8 +642,10 @@ class PortfolioReq(BaseModel):
 def _fetch_single_portfolio_holding(h: Holding) -> dict:
     ticker = nse(h.symbol)
     try:
-        t = yf.Ticker(ticker)
-        raw = yf.download(ticker, period="3mo", interval="1d", progress=False, auto_adjust=True)
+        try:
+            raw = _ohlcv(ticker, "3mo")
+        except HTTPException:
+            raw = pd.DataFrame()
         if raw.empty:
             return {
                 "symbol": h.symbol, "qty": h.qty, "avg_cost": h.avg_cost,
@@ -693,8 +740,6 @@ async def analyze_portfolio(req: PortfolioReq):
     }
 
 
-from video_engine import router as video_router
-app.include_router(video_router)
 
 # ─── Shared AI helpers (used by innovation endpoints below) ───────────────────
 
@@ -759,8 +804,13 @@ async def _groq_chat(prompt: str, system: str = "You are a financial analyst AI.
     return ""
 
 def _fetch_single_news(sym: str, max_per: int = 6) -> List[dict]:
-    articles = []
+    articles: List[dict] = []
+    st = get_settings()
+    if st.is_production or not st.allow_yfinance:
+        # No licensed news feed is integrated; scraped Yahoo headlines are dev-only.
+        return articles
     try:
+        import yfinance as yf
         t = yf.Ticker(sym)
         for n in (t.news or [])[:max_per]:
             content = n.get("content") or {}
@@ -811,11 +861,8 @@ async def orchestrate_explain(symbol: str):
 @app.get("/api/market/regime")
 async def market_regime():
     try:
-        raw = yf.download("^NSEI", period="1y", interval="1d", progress=False, auto_adjust=True)
-        if raw.empty:
-            raise HTTPException(500, "Unable to fetch Nifty data")
-
-        df = flatten_cols(raw)
+        df = _ohlcv("^NSEI", "1y")
+        regime_src, regime_as_of = df.attrs["source"], df.attrs["as_of"]
         close = df["close"]
         high  = df["high"]
         low   = df["low"]
@@ -880,6 +927,8 @@ async def market_regime():
             "ai_insight": ai_insight,
             "regime_days": 29,
             "generated_at": datetime.now().isoformat(),
+            "source": regime_src,
+            "as_of": regime_as_of,
         }
     except Exception as e:
         raise HTTPException(500, f"Market regime error: {str(e)}")
@@ -890,12 +939,8 @@ async def market_regime():
 async def earnings_predictor(symbol: str):
     ticker = nse(symbol)
     try:
-        t = yf.Ticker(ticker)
-        raw = yf.download(ticker, period="3mo", interval="1d", progress=False, auto_adjust=True)
-        if raw.empty:
-            raise HTTPException(404, f"No data for {ticker}")
-
-        df = flatten_cols(raw)
+        df = _ohlcv(ticker, "3mo")
+        px_src = df.attrs["source"]
         close = df["close"]
         vol   = df["volume"]
         n = len(df) - 1
@@ -905,7 +950,10 @@ async def earnings_predictor(symbol: str):
         cur_vol = float(vol.iloc[n])
         vol_ratio = (cur_vol / avg_vol) if avg_vol > 0 else 1.0
 
-        info = t.info or {}
+        try:
+            info = _fundamentals(ticker)
+        except HTTPException:
+            info = {}
         rec          = info.get("recommendationKey", "hold")
         upside       = sf(((info.get("targetMeanPrice", 0) or 0) - (info.get("currentPrice", 0) or 1)) / (info.get("currentPrice", 1) or 1) * 100)
         num_analysts = info.get("numberOfAnalystOpinions", 0)
@@ -1002,7 +1050,7 @@ async def earnings_predictor(symbol: str):
             "ai_analysis": ai_analysis,
             "headlines": news_articles[:4],
             "event_study": event_study,
-            "source": "Yahoo Finance (prices, analyst data, headlines)" + (" + LLM commentary" if ai_analysis else ""),
+            "source": f"{px_src} (prices)" + ("; analyst fields: dev provider" if info else "; analyst fields unavailable") + (" + LLM commentary" if ai_analysis else ""),
             "as_of": _now_iso(),
         }
     except HTTPException:
@@ -1019,18 +1067,13 @@ async def earnings_event_study_endpoint(symbol: str):
 
 # ─── 7. Live Market Indices (Nifty 50, Sensex, Bank Nifty) ───────────────────
 
-def _fetch_single_index(symbol: str) -> dict:
+def _fetch_single_index(symbol: str) -> Optional[dict]:
     try:
-        raw = yf.download(symbol, period="2d", interval="1d", progress=False, auto_adjust=True)
-        if not raw.empty and len(raw) >= 1:
-            df = flatten_cols(raw)
-            cur = float(df["close"].iloc[-1])
-            prev = float(df["close"].iloc[-2]) if len(df) >= 2 else cur
-            chg = round(((cur - prev) / prev) * 100, 2) if prev else 0.0
-            return {"price": round(cur, 2), "change_pct": chg}
-    except Exception:
-        pass
-    return None
+        q = get_market_data().quote(symbol)
+    except HTTPException as e:
+        logger.warning("Index %s unavailable: %s", symbol, e.detail)
+        return None
+    return {"price": round(q.price, 2), "change_pct": q.change_pct, "source": q.source, "as_of": q.as_of}
 
 async def get_indices_live() -> dict:
     indices = {"^NSEI": "nifty", "^BSESN": "sensex", "^NSEBANK": "banknifty"}
@@ -1042,13 +1085,9 @@ async def get_indices_live() -> dict:
             return key, res
 
     results = await asyncio.gather(*[_fetch_idx(sym, key) for sym, key in indices.items()])
-    as_of = _now_iso()
     data = {}
     for key, res in results:
-        if res:
-            data[key] = {**res, "as_of": as_of, "source": "Yahoo Finance"}
-        else:
-            data[key] = unavailable("Yahoo Finance")
+        data[key] = res if res else unavailable("market-data providers")
 
     if any(v.get("status") != "unavailable" for v in data.values()):
         set_cached("market_indices", data, ttl_seconds=60)

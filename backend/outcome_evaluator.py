@@ -1,5 +1,7 @@
 import pandas as pd
-import yfinance as yf
+import logging
+
+from data import get_market_data
 from datetime import datetime
 from typing import Dict, Any, List
 
@@ -26,19 +28,23 @@ def evaluate_pending_signals() -> Dict[str, Any]:
 
     # Fetch Nifty 50 Benchmark Data
     try:
-        bm_raw = yf.download("^NSEI", period="1y", interval="1d", progress=False, auto_adjust=True)
-        bm_close = bm_raw["Close"] if not bm_raw.empty else None
+        bm_close = get_market_data().history("^NSEI", "1y").frame["close"]
     except Exception:
         bm_close = None
+    if bm_close is None or bm_close.empty:
+        # Without a benchmark, alpha cannot be computed. Leave everything PENDING rather than record alpha = raw return.
+        logging.getLogger("investedge.outcomes").warning("Benchmark data unavailable; outcomes left pending.")
+        return {"evaluated": len(pending_list), "resolved": 0, "message": "Benchmark data unavailable; outcomes left pending.",
+                "timestamp": datetime.now().isoformat()}
 
     for sym, items in symbol_map.items():
         ticker = sym if sym.endswith(".NS") or sym.endswith(".BO") else sym + ".NS"
         try:
-            raw = yf.download(ticker, period="1y", interval="1d", progress=False, auto_adjust=True)
-            if raw.empty or len(raw) < 10:
+            raw = get_market_data().history(ticker, "1y").frame
+            if len(raw) < 10:
                 continue
 
-            df_close = raw["Close"]
+            df_close = raw["close"]
             df_dates = [str(d)[:10] for d in raw.index]
 
             for item in items:
