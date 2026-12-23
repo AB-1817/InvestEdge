@@ -1,217 +1,82 @@
-"""
-Embedding Provider Interface & Implementations for InvestEdge RAG.
+"""Embedding providers for RAG.
 
-Supported providers:
-1. GeminiEmbeddings (via google-genai text-embedding-004 when GOOGLE_API_KEY is present)
-2. SentenceTransformerEmbeddings (via all-MiniLM-L6-v2 when sentence-transformers is installed)
-3. DeterministicFallbackEmbeddings (offline hash projection with unit-length normalization, for CI/testing)
+The vector store is fixed at EMBED_DIM (384) dimensions, so the one real provider is a local
+ONNX model (fastembed, BAAI/bge-small-en-v1.5). There is no hash/fake fallback: if the model
+cannot be loaded, EmbeddingUnavailable (HTTP 503) is raised and callers report it. Tests inject
+their own provider with set_embedding_provider().
 """
-import os
-import math
-import hashlib
 import logging
+import threading
 from abc import ABC, abstractmethod
 from typing import List, Optional
 
+from fastapi import HTTPException
+
 logger = logging.getLogger("investedge.rag.embeddings")
+
+EMBED_DIM = 384
+DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+
+
+class EmbeddingUnavailable(HTTPException):
+    def __init__(self, reason: str) -> None:
+        super().__init__(status_code=503, detail={
+            "status": "unavailable", "source": "embedding model", "reason": reason})
 
 
 class BaseEmbeddingProvider(ABC):
-    """Abstract interface for document and query embeddings."""
-
     @property
     @abstractmethod
-    def dimension(self) -> int:
-        """Returns the embedding vector dimensionality."""
-        pass
+    def dimension(self) -> int: ...
 
     @abstractmethod
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        """Embeds a batch of texts into vectors."""
-        pass
+    def embed_documents(self, texts: List[str]) -> List[List[float]]: ...
 
     @abstractmethod
-    def embed_query(self, text: str) -> List[float]:
-        """Embeds a single query string into a vector."""
-        pass
+    def embed_query(self, text: str) -> List[float]: ...
 
 
-class DeterministicFallbackEmbeddingProvider(BaseEmbeddingProvider):
-    """
-    Deterministic offline embedding provider using character n-gram hashing and L2 normalization.
-    Guarantees deterministic vector representations for offline testing and fallback without external APIs.
-    """
+class FastEmbedProvider(BaseEmbeddingProvider):
+    """Local ONNX embeddings. The model is downloaded once into the cache dir (bake it into the image)."""
 
-    def __init__(self, dim: int = 384):
-        self._dim = dim
-
-    @property
-    def dimension(self) -> int:
-        return self._dim
-
-    def _embed_single(self, text: str) -> List[float]:
-        if not text:
-            return [0.0] * self._dim
-
-        vec = [0.0] * self._dim
-        words = text.lower().split()
-        for i, word in enumerate(words):
-            # Generate deterministic index and magnitude using MD5
-            digest = hashlib.md5(f"{word}_{i % 7}".encode("utf-8")).hexdigest()
-            idx = int(digest[:6], 16) % self._dim
-            val = ((int(digest[6:10], 16) / 0xFFFF) * 2.0) - 1.0
-            vec[idx] += val
-
-        # Add n-gram hash features
-        for k in range(len(text) - 3):
-            sub = text[k:k+4].lower()
-            digest = hashlib.sha256(sub.encode("utf-8")).hexdigest()
-            idx = int(digest[:6], 16) % self._dim
-            vec[idx] += 0.5
-
-        # L2 normalize
-        norm = math.sqrt(sum(v * v for v in vec))
-        if norm > 1e-9:
-            return [round(v / norm, 6) for v in vec]
-        return [0.0] * self._dim
-
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        return [self._embed_single(t) for t in texts]
-
-    def embed_query(self, text: str) -> List[float]:
-        return self._embed_single(text)
-
-
-class GeminiEmbeddingProvider(BaseEmbeddingProvider):
-    """
-    Gemini Embeddings using Google GenAI SDK (text-embedding-004).
-    Activated when GOOGLE_API_KEY is configured.
-    """
-
-    def __init__(self, api_key: Optional[str] = None, model: str = "text-embedding-004"):
-        self.api_key = api_key or os.getenv("GOOGLE_API_KEY", "")
-        self.model = model
-        self._dim = 768
-        self._client = None
-
-        if self.api_key:
-            try:
-                from google import genai
-                self._client = genai.Client(api_key=self.api_key)
-                logger.info(f"Initialized GeminiEmbeddingProvider with model={self.model}")
-            except Exception as e:
-                logger.warning(f"Could not initialize google-genai client: {e}")
-
-    @property
-    def dimension(self) -> int:
-        return self._dim
-
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        if not self._client or not texts:
-            # Graceful fallback if client failed initialization
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_documents(texts)
-
-        try:
-            results = []
-            # Batch in chunks of 50 to respect API quotas
-            for i in range(0, len(texts), 50):
-                batch = texts[i:i + 50]
-                resp = self._client.models.embed_content(
-                    model=self.model,
-                    contents=batch,
-                )
-                if hasattr(resp, "embeddings"):
-                    for emb in resp.embeddings:
-                        results.append(list(emb.values))
-                elif hasattr(resp, "embedding"):
-                    results.append(list(resp.embedding.values))
-            return results
-        except Exception as e:
-            logger.error(f"Gemini embed_documents failed: {e}. Falling back to deterministic embeddings.")
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_documents(texts)
-
-    def embed_query(self, text: str) -> List[float]:
-        if not self._client or not text:
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_query(text)
-
-        try:
-            resp = self._client.models.embed_content(
-                model=self.model,
-                contents=[text],
-            )
-            if hasattr(resp, "embeddings") and resp.embeddings:
-                return list(resp.embeddings[0].values)
-            elif hasattr(resp, "embedding"):
-                return list(resp.embedding.values)
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_query(text)
-        except Exception as e:
-            logger.error(f"Gemini embed_query failed: {e}. Falling back to deterministic embedding.")
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_query(text)
-
-
-class SentenceTransformerEmbeddingProvider(BaseEmbeddingProvider):
-    """
-    Local sentence-transformers embedding provider using all-MiniLM-L6-v2.
-    """
-
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
+    def __init__(self, model_name: str = DEFAULT_MODEL, cache_dir: Optional[str] = None):
         self.model_name = model_name
-        self._dim = 384
-        self._model = None
         try:
-            from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(model_name)
-            logger.info(f"Initialized SentenceTransformer ({model_name})")
+            from fastembed import TextEmbedding
+            self._model = TextEmbedding(model_name=model_name, cache_dir=cache_dir)
         except Exception as e:
-            logger.warning(f"Could not load sentence-transformers: {e}")
+            raise EmbeddingUnavailable(f"could not load {model_name}: {type(e).__name__}: {e}") from e
 
     @property
     def dimension(self) -> int:
-        return self._dim
+        return EMBED_DIM
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        if not self._model or not texts:
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_documents(texts)
-        embs = self._model.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
-        return embs.tolist()
+        if not texts:
+            return []
+        return [v.tolist() for v in self._model.embed(texts)]
 
     def embed_query(self, text: str) -> List[float]:
-        if not self._model or not text:
-            return DeterministicFallbackEmbeddingProvider(self._dim).embed_query(text)
-        emb = self._model.encode(text, convert_to_numpy=True, normalize_embeddings=True)
-        return emb.tolist()
+        return [v.tolist() for v in self._model.query_embed(text)][0]
 
 
-def get_embedding_provider(provider_name: Optional[str] = None) -> BaseEmbeddingProvider:
-    """
-    Factory creating configured embedding provider based on environment:
-    - EMBEDDING_PROVIDER=fake -> DeterministicFallbackEmbeddingProvider
-    - EMBEDDING_PROVIDER=gemini (or GOOGLE_API_KEY is set) -> GeminiEmbeddingProvider
-    - EMBEDDING_PROVIDER=sentence_transformers -> SentenceTransformerEmbeddingProvider
-    - Default fallback -> DeterministicFallbackEmbeddingProvider if no keys present
-    """
-    choice = (provider_name or os.getenv("EMBEDDING_PROVIDER", "")).lower().strip()
+_provider: Optional[BaseEmbeddingProvider] = None
+_lock = threading.Lock()
 
-    if choice == "fake" or choice == "deterministic":
-        return DeterministicFallbackEmbeddingProvider(dim=384)
 
-    if choice == "gemini" or (not choice and os.getenv("GOOGLE_API_KEY")):
-        return GeminiEmbeddingProvider()
+def get_embedding_provider() -> BaseEmbeddingProvider:
+    """Process-wide provider, loaded on first use (or at startup in production)."""
+    global _provider
+    if _provider is None:
+        with _lock:
+            if _provider is None:
+                from config import get_settings
+                s = get_settings()
+                _provider = FastEmbedProvider(s.embedding_model, s.embedding_cache_dir)
+                logger.info("Embedding model loaded: %s (%d dims)", s.embedding_model, _provider.dimension)
+    return _provider
 
-    if choice == "sentence_transformers":
-        try:
-            import sentence_transformers  # noqa: F401
-            return SentenceTransformerEmbeddingProvider()
-        except ImportError:
-            logger.warning("sentence-transformers not installed, falling back to deterministic provider")
-            return DeterministicFallbackEmbeddingProvider(dim=384)
 
-    # If sentence-transformers is installed, use it
-    try:
-        import sentence_transformers  # noqa: F401
-        return SentenceTransformerEmbeddingProvider()
-    except ImportError:
-        pass
-
-    # Default to deterministic offline provider
-    return DeterministicFallbackEmbeddingProvider(dim=384)
+def set_embedding_provider(provider: Optional[BaseEmbeddingProvider]) -> None:
+    global _provider
+    _provider = provider

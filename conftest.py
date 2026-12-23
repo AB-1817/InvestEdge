@@ -78,6 +78,16 @@ def _hermetic_market_data():
 
 
 @pytest.fixture(autouse=True)
+def _hermetic_embeddings():
+    """Tests never load the real ONNX model (network download). Application code has no fake fallback."""
+    from rag.embeddings import set_embedding_provider
+    from testing_embeddings import HashEmbeddingProvider
+    set_embedding_provider(HashEmbeddingProvider(dim=384))
+    yield
+    set_embedding_provider(None)
+
+
+@pytest.fixture(autouse=True)
 def _block_network(monkeypatch):
     """Rule: tests are hermetic. Any real outbound connection fails the test."""
     import socket

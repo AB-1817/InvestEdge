@@ -35,10 +35,10 @@ The old version just stuffed headlines into a prompt. This actually retrieves, r
 |---|---|
 | Frontend | React 18 + Vite, deployed on Vercel |
 | Backend | FastAPI (Python 3.10+), deployed on Render |
-| LLM | Groq LLaMA 3.3 70B (primary), Google Gemini (optional) |
-| Embeddings | Google Gemini `text-embedding-004` or deterministic fallback for offline |
+| LLM | Groq (OpenAI-compatible API), one shared client |
+| Embeddings | Local ONNX model BAAI/bge-small-en-v1.5 via fastembed (384 dims), stored in pgvector |
 | Vector DB | Chroma (local persistent) |
-| Observability | SQLite metrics layer + optional Langfuse tracing |
+| Observability | LLM call metrics in the database (no external tracing yet) |
 | Market data | yfinance |
 
 ---
@@ -110,23 +110,13 @@ This pulls news, fundamentals, and filings for each symbol and stores them as se
 # Required
 GROQ_API_KEY=                    # your Groq key
 
-# Optional — better retrieval and agent quality
-GOOGLE_API_KEY=                  # enables Gemini embeddings + Gemini as agent LLM
-GROQ_API_KEY_2=                  # second key for load rotation under rate limits
+# Optional
+GROQ_API_KEY_2=                  # second key, used when the first is rate limited
+AGENT_ENABLE_REFLECTION=true     # critic step (one extra LLM call)
 
-# Agent settings
-AGENT_MODEL_PROVIDER=groq        # groq | gemini | mock
-AGENT_ENABLE_REFLECTION=true     # critic step — adds ~1 extra LLM call, worth it
-
-# RAG settings
-EMBEDDING_PROVIDER=gemini        # gemini | sentence_transformers | fake
-USE_VECTOR_RAG=false             # set true to route news agent through Chroma
-RAG_ADMIN_TOKEN=                 # protects the /ingest endpoint
-
-# Observability (all optional — app works fine without them)
-LANGFUSE_PUBLIC_KEY=
-LANGFUSE_SECRET_KEY=
-LANGFUSE_HOST=https://cloud.langfuse.com
+# RAG
+EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+RAG_MIN_SCORE=0.65               # minimum cosine similarity to count as evidence
 
 # CORS — comma-separated list of trusted origins
 CORS_ORIGINS=https://your-frontend.vercel.app,http://localhost:5173
@@ -192,7 +182,7 @@ curl -X POST http://localhost:8000/api/v2/agent/query \
   -d '{"query": "Is TCS a good buy right now?", "symbol": "TCS"}'
 ```
 
-Returns the answer, which sub-agents ran, what tools they called, citations, and a trace ID you can look up in Langfuse if you have it set up.
+Returns the answer, which sub-agents ran, what tools they called, citations, and a trace ID that matches the row in the LLM metrics table.
 
 Full docs at `http://localhost:8000/docs`.
 
@@ -229,7 +219,7 @@ backend/
   main.py               FastAPI app
   agents_v2/            multi-agent system (root agent + 6 sub-agents + critic)
   rag/                  vector RAG (embeddings, Chroma store, retriever, ingest)
-  observability/        LLM metrics, Langfuse tracing, session state
+  observability/        LLM metrics, local trace ids
   evals/                evaluation harness (golden dataset + runner)
   opportunity_radar/    opportunity scanning agent
   backtesting/          strategy backtesting engine

@@ -1,5 +1,5 @@
 """
-Comprehensive Unit & Integration Tests for Multi-Agent System v2 (Phase 3).
+Comprehensive Unit & Integration Tests for Multi-Agent System v2 (Phase 6).
 Tests: tool wrappers, hierarchical routing, ReAct tool loop, max-step guard,
 critic reflection revision of unsupported claims, and /api/v2/agent/query route.
 """
@@ -9,10 +9,11 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from backend.agents_v2.tools import ALL_TOOLS, get_tool_definitions
-from backend.agents_v2.root_agent import ADKRootAgent
+from backend.agents_v2.root_agent import RootAgent
 from backend.agents_v2.subagents import TechnicalAgent, AgentStep
 from backend.agents_v2.reflection import CriticReflectionEngine, ReflectionResult
-from backend.agents_v2.providers import LLMResponse, LLMToolCall
+from llm_client import LLMResponse, LLMToolCall
+import llm_client
 
 client = TestClient(app)
 
@@ -53,25 +54,46 @@ async def test_tool_execution_wrapper():
         assert res["metrics"]["rsi"] == 62.0
 
 
-def test_root_agent_routing():
-    """Verifies that the hierarchical root agent routes queries to the appropriate sub-agents."""
-    agent = ADKRootAgent()
+def _router_llm(replies):
+    """Fake llm_client.chat returning scripted router JSON, recording calls."""
+    calls = []
+    async def fake(messages, **kw):
+        calls.append((messages, kw))
+        return LLMResponse(content=replies[min(len(calls) - 1, len(replies) - 1)], model="m")
+    return fake, calls
 
-    # 1. Stock specific query -> Technical + Fundamental + News RAG + Market Data
-    routes_stock = agent.route_query("What is the valuation and RSI for RELIANCE?", symbol="RELIANCE")
-    assert "technical_agent" in routes_stock
-    assert "fundamentals_agent" in routes_stock
-    assert "news_rag_agent" in routes_stock
-    assert "market_data_agent" in routes_stock
 
-    # 2. Portfolio query -> Portfolio + Risk + Market Data
-    routes_port = agent.route_query(
-        "Analyze my portfolio concentration and risk",
-        holdings=[{"symbol": "TCS", "qty": 10, "avg_cost": 3500}]
-    )
-    assert "portfolio_agent" in routes_port
-    assert "risk_agent" in routes_port
-    assert "market_data_agent" in routes_port
+@pytest.mark.asyncio
+async def test_router_uses_llm_structured_output(monkeypatch):
+    fake, calls = _router_llm(['{"agents": ["technical_agent", "news_rag_agent"], "reason": "stock question"}'])
+    monkeypatch.setattr(llm_client, "chat", fake)
+    picked = await RootAgent().route_query("RSI for RELIANCE?", symbol="RELIANCE")
+    assert picked == ["technical_agent", "news_rag_agent"]
+    assert calls[0][1]["json_mode"] is True
+
+
+@pytest.mark.asyncio
+async def test_router_never_selects_portfolio_agents_without_holdings(monkeypatch):
+    fake, _ = _router_llm(['{"agents": ["portfolio_agent"]}', '{"agents": ["market_data_agent"]}'])
+    monkeypatch.setattr(llm_client, "chat", fake)
+    assert await RootAgent().route_query("how is my portfolio?") == ["market_data_agent"]   # retried once
+
+
+@pytest.mark.asyncio
+async def test_router_fails_loudly_on_garbage(monkeypatch):
+    fake, calls = _router_llm(["not json", '{"agents": ["made_up_agent"]}'])
+    monkeypatch.setattr(llm_client, "chat", fake)
+    with pytest.raises(llm_client.LLMError):
+        await RootAgent().route_query("anything")
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_router_with_holdings_can_pick_risk(monkeypatch):
+    fake, _ = _router_llm(['{"agents": ["portfolio_agent", "risk_agent"]}'])
+    monkeypatch.setattr(llm_client, "chat", fake)
+    got = await RootAgent().route_query("risk?", holdings=[{"symbol": "TCS", "qty": 1, "avg_cost": 1}])
+    assert got == ["portfolio_agent", "risk_agent"]
 
 
 @pytest.mark.asyncio
@@ -99,7 +121,7 @@ async def test_subagent_react_loop_and_max_step_guard():
             total_tokens=50
         )
 
-    with patch("backend.agents_v2.subagents.call_agent_llm", side_effect=mock_call_llm):
+    with patch("llm_client.chat", side_effect=mock_call_llm):
         with patch.object(ALL_TOOLS["detect_chart_patterns"], "execute", new_callable=AsyncMock) as mock_exec:
             mock_exec.return_value = {"bias": "bullish", "rsi": 28.5}
             res = await agent.run(task="Check RELIANCE RSI", context={"symbol": "RELIANCE"}, max_steps=3)
@@ -136,7 +158,7 @@ async def test_critic_reflection_revises_unsupported_claims():
             provider="mock"
         )
 
-    with patch("backend.agents_v2.reflection.call_agent_llm", side_effect=mock_critic_call):
+    with patch("llm_client.chat", side_effect=mock_critic_call):
         result: ReflectionResult = await critic.reflect_and_revise(
             query=query,
             draft_answer=draft,
@@ -165,16 +187,11 @@ def test_api_v2_agent_query_endpoint(monkeypatch):
             reflection_applied=False,
             total_steps=2,
             execution_time_ms=120.5,
-            model_provider="mock"
+            model_provider="groq:test"
         )
 
     import agents_v2.routes
-    monkeypatch.setattr(agents_v2.routes.ADKRootAgent, "execute", mock_execute)
-    try:
-        import backend.agents_v2.routes
-        monkeypatch.setattr(backend.agents_v2.routes.ADKRootAgent, "execute", mock_execute)
-    except Exception:
-        pass
+    monkeypatch.setattr(agents_v2.routes.RootAgent, "execute", mock_execute)
 
     payload = {
         "query": "Give me a full multi-agent breakdown of RELIANCE",
@@ -191,3 +208,73 @@ def test_api_v2_agent_query_endpoint(monkeypatch):
     assert "citations" in data
     assert data["trace_id"] == "trace_test_999"
 
+
+
+@pytest.mark.asyncio
+async def test_subagent_uses_native_tool_messages(monkeypatch):
+    """Assistant turn carries tool_calls; each result goes back as role=tool with the same id."""
+    seen = []
+    raw_call = {"id": "call_1", "type": "function", "function": {"name": "get_market_regime", "arguments": "{}"}}
+
+    async def fake(messages, **kw):
+        seen.append([dict(m) for m in messages])
+        if len(seen) == 1:
+            return LLMResponse(content="", model="m", tool_calls=[LLMToolCall(id="call_1", name="get_market_regime", arguments={})],
+                               raw_message={"role": "assistant", "content": None, "tool_calls": [raw_call]})
+        return LLMResponse(content="Regime is sideways.", model="m")
+
+    from backend.agents_v2.subagents import MarketDataAgent
+    monkeypatch.setattr(llm_client, "chat", fake)
+    with patch.object(ALL_TOOLS["get_market_regime"], "execute", new_callable=AsyncMock, return_value={"regime": "Sideways"}):
+        res = await MarketDataAgent().run(task="regime?", max_steps=3)
+    second = seen[1]
+    assert second[-2]["role"] == "assistant" and second[-2]["tool_calls"] == [raw_call]
+    assert second[-1] == {"role": "tool", "tool_call_id": "call_1", "content": '{"regime": "Sideways"}'}
+    assert res.final_output == "Regime is sideways."
+
+
+@pytest.mark.asyncio
+async def test_subagent_rejects_tool_outside_its_allowlist(monkeypatch):
+    async def fake(messages, **kw):
+        if not any(m["role"] == "tool" for m in messages):
+            return LLMResponse(content="", model="m", tool_calls=[LLMToolCall(id="c", name="analyze_portfolio", arguments={})],
+                               raw_message={"role": "assistant", "content": None, "tool_calls": []})
+        assert "not available" in [m for m in messages if m["role"] == "tool"][0]["content"]
+        return LLMResponse(content="done", model="m")
+    from backend.agents_v2.subagents import MarketDataAgent
+    monkeypatch.setattr(llm_client, "chat", fake)
+    with patch.object(ALL_TOOLS["analyze_portfolio"], "execute", new_callable=AsyncMock) as ex:
+        res = await MarketDataAgent().run(task="x", max_steps=3)
+    ex.assert_not_awaited()
+    assert res.final_output == "done"
+
+
+@pytest.mark.asyncio
+async def test_subagent_llm_failure_is_reported_not_leaked(monkeypatch):
+    async def fake(messages, **kw):
+        raise llm_client.LLMUpstreamError("gsk_secret in message")
+    from backend.agents_v2.subagents import MarketDataAgent
+    monkeypatch.setattr(llm_client, "chat", fake)
+    res = await MarketDataAgent().run(task="x", max_steps=2)
+    assert "unavailable" in res.final_output and "gsk_" not in res.final_output
+
+
+@pytest.mark.asyncio
+async def test_critic_outage_is_stated_not_hidden(monkeypatch):
+    async def fake(messages, **kw):
+        raise llm_client.LLMUpstreamError("down")
+    monkeypatch.setattr(llm_client, "chat", fake)
+    r = await CriticReflectionEngine(enabled=True).reflect_and_revise(
+        "q", "Price is 100.", [{"tool_name": "t", "output": {"price": 100}}], [])
+    assert r.reflection_applied is False and "NOT independently checked" in r.critique
+
+
+def test_no_adk_or_langfuse_claims_remain():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for f in root.rglob("*.py"):
+        if "tests" in f.parts or f.name == "tracer.py":
+            continue
+        text = f.read_text(encoding="utf-8")
+        assert "ADKRootAgent" not in text and "Google ADK" not in text, f
+        assert "from langfuse" not in text, f

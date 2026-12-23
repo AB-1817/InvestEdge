@@ -7,7 +7,6 @@ a) Unstructured: News articles, Opportunity Radar corporate filings, bulk deals,
 b) Structured: Per-symbol fundamental reports and quarterly results rendered into
    dense, templated financial intelligence documents.
 """
-import os
 import uuid
 import logging
 from datetime import datetime, timezone
@@ -65,7 +64,16 @@ class IngestionEngine:
         embedding_provider: Optional[BaseEmbeddingProvider] = None
     ):
         self._store = store
-        self.embedder = embedding_provider or get_embedding_provider()
+        self._embedder = embedding_provider
+
+    @property
+    def embedder(self) -> BaseEmbeddingProvider:
+        """Loaded on first use so importing the app never needs the model."""
+        return self._embedder or get_embedding_provider()
+
+    @embedder.setter
+    def embedder(self, provider: BaseEmbeddingProvider) -> None:
+        self._embedder = provider
 
     @property
     def store(self) -> BaseVectorStore:

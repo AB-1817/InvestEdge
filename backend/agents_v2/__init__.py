@@ -1,8 +1,8 @@
 """
-InvestEdge Agents v2: Hierarchical Multi-Agent Orchestration with Google ADK / ReAct loops.
+InvestEdge Agents v2: Hierarchical Multi-Agent Orchestration with LLM routing and native tool-calling loops.
 Features 6 specialized subagents, tool wrapping of existing logic, and critic reflection.
 """
-from .root_agent import ADKRootAgent
+from .root_agent import RootAgent
 from .tools import ALL_TOOLS, get_tool_definitions
 from .subagents import (
     MarketDataAgent, TechnicalAgent, FundamentalsAgent,
@@ -11,7 +11,7 @@ from .subagents import (
 from .reflection import CriticReflectionEngine
 
 __all__ = [
-    "ADKRootAgent",
+    "RootAgent",
     "ALL_TOOLS",
     "get_tool_definitions",
     "MarketDataAgent",

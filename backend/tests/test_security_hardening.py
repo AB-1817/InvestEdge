@@ -89,7 +89,7 @@ def test_v2_rate_limiting_enforcement(monkeypatch):
             model_provider="mock"
         )
 
-    agents_v2.routes.ADKRootAgent.execute = mock_execute
+    agents_v2.routes.RootAgent.execute = mock_execute
 
     headers = {"X-Forwarded-For": "192.168.99.10"}
     payload = {"query": "Check stock momentum", "symbol": "TCS"}

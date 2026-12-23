@@ -9,7 +9,10 @@ import time
 import asyncio
 import logging
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
+
+import llm_client
+from config import get_settings
 
 from .subagents import (
     MarketDataAgent, TechnicalAgent, FundamentalsAgent,
@@ -33,10 +36,25 @@ class AgentQueryResult(BaseModel):
     model_provider: str
 
 
-class ADKRootAgent:
-    """
-    Root agent delegating tasks hierarchically to 6 specialized sub-agents.
-    """
+ROUTABLE = {
+    "market_data_agent": "market regime and index levels",
+    "technical_agent": "price-based technical indicators for one stock",
+    "fundamentals_agent": "valuation and company fundamentals for one stock",
+    "news_rag_agent": "retrieval over ingested filings and news",
+    "portfolio_agent": "P&L and weights of the user's holdings",
+    "risk_agent": "concentration and diversification risk of the user's holdings",
+}
+HOLDINGS_ONLY = {"portfolio_agent", "risk_agent"}
+
+
+class RouteDecision(BaseModel):
+    agents: List[str] = Field(min_length=1, max_length=6)
+    reason: str = ""
+
+
+class RootAgent:
+    """Root agent: an LLM router selects specialist sub-agents, they run in parallel (each a
+    native tool-calling loop), then a critic pass checks the draft against tool evidence."""
 
     def __init__(
         self,
@@ -52,30 +70,38 @@ class ADKRootAgent:
         self.risk_agent = RiskAgent()
         self.critic = CriticReflectionEngine(enabled=enable_reflection)
 
-    def route_query(
+    async def route_query(
         self,
         query: str,
         symbol: Optional[str] = None,
         holdings: Optional[List[Dict[str, Any]]] = None
     ) -> List[str]:
-        """
-        Determines which sub-agents to activate based on user intent and payload.
-        """
-        q = query.lower()
-        active = []
-
-        if holdings or "portfolio" in q or "doctor" in q or "allocation" in q:
-            active.extend(["portfolio_agent", "risk_agent", "market_data_agent"])
-            if symbol:
-                active.append("news_rag_agent")
-            return active
-
-        if symbol or any(w in q for w in ["stock", "share", "target", "rsi", "pe", "valuation", "nifty", "earnings"]):
-            active.extend(["technical_agent", "fundamentals_agent", "news_rag_agent", "market_data_agent"])
-            return active
-
-        # General inquiry default
-        return ["market_data_agent", "news_rag_agent"]
+        """Ask the LLM (JSON mode, validated against the known agent names) which sub-agents to run.
+        An invalid answer is retried once, then raises: there is no keyword fallback."""
+        has_holdings = bool(holdings)
+        allowed = [n for n in ROUTABLE if has_holdings or n not in HOLDINGS_ONLY]
+        prompt = (
+            f"Pick the specialist agents needed to answer the user's question.\n"
+            f"Agents: " + "; ".join(f"{n}: {ROUTABLE[n]}" for n in allowed) + "\n"
+            f"Question: {query!r}\nSymbol given: {symbol or 'none'}\nPortfolio holdings given: {has_holdings}\n"
+            'Reply with JSON only: {"agents": ["<name>", ...], "reason": "<one sentence>"}. Choose 1-4 agents.'
+        )
+        last_err = ""
+        for _ in range(2):
+            resp = await llm_client.chat(
+                [{"role": "system", "content": "You are a routing component. Output JSON only."},
+                 {"role": "user", "content": prompt + (f"\nPrevious reply was invalid: {last_err}" if last_err else "")}],
+                temperature=0.0, max_tokens=200, json_mode=True, endpoint="/api/v2/agent/query")
+            try:
+                decision = RouteDecision.model_validate_json(resp.content)
+            except ValidationError as e:
+                last_err = str(e.errors()[0]["msg"])
+                continue
+            picked = [a for a in dict.fromkeys(decision.agents) if a in allowed]
+            if picked and len(picked) == len(set(decision.agents)):
+                return picked
+            last_err = f"agents must be a non-empty subset of {allowed}"
+        raise llm_client.LLMUpstreamError("router returned an invalid agent selection")
 
     async def execute(
         self,
@@ -97,7 +123,7 @@ class ADKRootAgent:
         steps_limit = max_steps or self.max_steps
 
         # 1. Routing
-        subagent_names = self.route_query(query, symbol, holdings)
+        subagent_names = await self.route_query(query, symbol, holdings)
         agent_map = {
             "market_data_agent": self.market_agent,
             "technical_agent": self.tech_agent,
@@ -158,8 +184,7 @@ class ADKRootAgent:
         final_answer = reflection_res.final_answer
         exec_time = round((time.perf_counter() - t0) * 1000, 2)
 
-        from .providers import os
-        provider_name = os.getenv("AGENT_MODEL_PROVIDER", "gemini" if os.getenv("GOOGLE_API_KEY") else "groq")
+        provider_name = f"{llm_client.PROVIDER}:{get_settings().chat_model}"
 
         return AgentQueryResult(
             query=query,

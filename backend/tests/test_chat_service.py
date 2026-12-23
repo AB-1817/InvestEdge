@@ -20,7 +20,7 @@ def test_chat_proxy_missing_key(monkeypatch):
     res = client.post("/api/chat", json=payload)
     assert res.status_code == 503
     data = res.json()
-    assert "Groq API key is not configured" in data["detail"]
+    assert "key is not configured" in data["detail"]
     assert "gsk_" not in str(data)
 
 

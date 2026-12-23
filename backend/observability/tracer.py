@@ -1,15 +1,10 @@
 """
-Observability & Tracing Layer for InvestEdge (Langfuse & No-Op Fallback).
-
-When LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are set, wraps Langfuse Python SDK.
-Otherwise, defaults to a zero-overhead NullTracer that generates standards-compliant
-trace IDs and provides identical span/generation context manager interfaces.
+Local trace contexts for InvestEdge. No external tracing backend is integrated (Langfuse was
+claimed earlier but never installed); OpenTelemetry/Sentry export is planned for the CI/CD phase.
 """
-import os
 import uuid
 import logging
 from typing import Optional, Dict, Any, List
-from contextlib import contextmanager
 
 logger = logging.getLogger("investedge.observability.tracer")
 
@@ -57,32 +52,8 @@ class NullTrace:
 
 
 class ObservabilityTracer:
-    """
-    Unified Tracing Engine. Automatically binds to Langfuse if configured,
-    or runs in autonomous local mode.
-    """
-    def __init__(self):
-        self.public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
-        self.secret_key = os.getenv("LANGFUSE_SECRET_KEY")
-        self.host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com")
-        self.is_enabled = bool(self.public_key and self.secret_key)
-        self.client = None
-
-        if self.is_enabled:
-            try:
-                from langfuse import Langfuse
-                self.client = Langfuse(
-                    public_key=self.public_key,
-                    secret_key=self.secret_key,
-                    host=self.host
-                )
-                logger.info(f"Langfuse tracing initialized successfully with host: {self.host}")
-            except Exception as e:
-                logger.warning(f"Failed to initialize Langfuse SDK ({e}); falling back to autonomous NullTracer.")
-                self.is_enabled = False
-                self.client = None
-        else:
-            logger.debug("Langfuse keys absent; running in lightweight NullTracer mode.")
+    """Creates local trace contexts (ids, spans). Nothing is exported to a third-party service;
+    LLM call metrics are persisted separately in llm_metrics."""
 
     def create_trace(
         self,
@@ -92,31 +63,12 @@ class ObservabilityTracer:
         user_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
         tags: Optional[List[str]] = None,
-    ):
-        """Creates and returns a new trace context."""
+    ) -> NullTrace:
         tid = trace_id or f"trace_{uuid.uuid4().hex[:16]}"
-        if self.is_enabled and self.client:
-            try:
-                return self.client.trace(
-                    id=tid,
-                    name=name,
-                    session_id=session_id,
-                    user_id=user_id,
-                    metadata=metadata,
-                    tags=tags,
-                )
-            except Exception as e:
-                logger.warning(f"Error creating Langfuse trace: {e}")
-
         return NullTrace(trace_id=tid, name=name, session_id=session_id, metadata=metadata)
 
-    def flush(self):
-        """Flushes buffered spans to backend if Langfuse is active."""
-        if self.is_enabled and self.client:
-            try:
-                self.client.flush()
-            except Exception as e:
-                logger.debug(f"Langfuse flush error: {e}")
+    def flush(self) -> None:
+        pass
 
 
 # Global singleton tracer

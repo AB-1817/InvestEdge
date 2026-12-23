@@ -3,15 +3,15 @@ FastAPI Routes for Multi-Agent System v2 (/api/v2/agent).
 """
 import logging
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .root_agent import ADKRootAgent, AgentQueryResult
+from .root_agent import RootAgent, AgentQueryResult
 
 logger = logging.getLogger("investedge.agents.routes")
 router = APIRouter(prefix="/api/v2/agent", tags=["Multi-Agent System v2"])
 
-root_agent_instance = ADKRootAgent()
+root_agent_instance = RootAgent()
 
 
 class AgentQueryRequest(BaseModel):
@@ -30,19 +30,5 @@ async def query_multi_agent(req: AgentQueryRequest):
     gathers multi-perspective financial evidence, audits draft with critic reflection,
     and returns a cited answer with full execution trace.
     """
-    try:
-        agent = ADKRootAgent(
-            max_steps=req.max_steps or 4,
-            enable_reflection=req.enable_reflection
-        )
-        result = await agent.execute(
-            query=req.query,
-            symbol=req.symbol,
-            holdings=req.holdings,
-            max_steps=req.max_steps
-        )
-        return result
-    except Exception as e:
-        logger.error(f"Error in multi-agent orchestration endpoint: {e}")
-        raise HTTPException(status_code=500, detail=f"Multi-agent execution error: {str(e)}")
-
+    agent = RootAgent(max_steps=req.max_steps or 4, enable_reflection=req.enable_reflection)
+    return await agent.execute(query=req.query, symbol=req.symbol, holdings=req.holdings, max_steps=req.max_steps)

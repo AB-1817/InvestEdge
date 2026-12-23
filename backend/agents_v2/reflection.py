@@ -8,10 +8,10 @@ revises the answer once to ensure 100% grounded financial intelligence.
 import os
 import re
 import logging
-from typing import List, Dict, Any, Tuple, Optional
+from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 
-from .providers import call_agent_llm
+import llm_client
 
 logger = logging.getLogger("investedge.agents.reflection")
 
@@ -115,13 +115,14 @@ class CriticReflectionEngine:
             f"   REVISED: {draft_answer}"
         )
 
+        critic_failed = False
         try:
-            resp = await call_agent_llm(
-                messages=[
+            resp = await llm_client.chat(
+                [
                     {"role": "system", "content": "You are a strict, skeptical financial critic verifying data accuracy."},
                     {"role": "user", "content": critic_prompt}
                 ],
-                temperature=0.1
+                temperature=0.1, endpoint="/api/v2/agent/query"
             )
             raw = resp.content or ""
             if "CRITIQUE: VERIFIED_ACCURATE" in raw:
@@ -141,8 +142,9 @@ class CriticReflectionEngine:
                     unsupported_claims=unsupported_tokens,
                     critique=critique_text
                 )
-        except Exception as e:
-            logger.warning(f"Critic reflection LLM call failed: {e}")
+        except llm_client.LLMError as e:
+            logger.warning("Critic LLM call failed: %s", e.detail)
+            critic_failed = True
 
         # If rule-based check found unsupported tokens and LLM failed, annotate
         if unsupported_tokens:
@@ -157,5 +159,6 @@ class CriticReflectionEngine:
         return ReflectionResult(
             final_answer=draft_answer,
             reflection_applied=False,
-            critique="Passed without revisions."
+            critique="Critic unavailable: draft was NOT independently checked." if critic_failed
+            else "Critic reply was not in the expected format: draft was NOT independently checked."
         )

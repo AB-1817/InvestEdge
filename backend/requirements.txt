@@ -17,3 +17,4 @@ aiosqlite>=0.20.0
 alembic>=1.13.0
 psycopg[binary]>=3.1.0
 arq>=0.26.0
+fastembed>=0.4.0   # local ONNX embeddings (BAAI/bge-small-en-v1.5, 384-dim)

@@ -9,19 +9,12 @@ from unittest.mock import patch, AsyncMock
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.rag.embeddings import DeterministicFallbackEmbeddingProvider, get_embedding_provider
+from testing_embeddings import HashEmbeddingProvider
 from backend.rag.store import PgVectorStore, Document
 from backend.rag.ingest import chunk_text, IngestionEngine
 from backend.rag.retriever import Retriever, Citation, mmr_rerank
 
 client = TestClient(app)
-
-
-@pytest.fixture(autouse=True)
-def _offline_embeddings(monkeypatch):
-    monkeypatch.setenv("EMBEDDING_PROVIDER", "fake")      # real providers are network calls
-    import rag.routes
-    monkeypatch.setattr(rag.routes.retriever_instance, "embedder", DeterministicFallbackEmbeddingProvider(dim=384))
 
 
 def test_chunk_text_edge_cases():
@@ -43,7 +36,7 @@ def test_chunk_text_edge_cases():
 
 def test_deterministic_embedding_provider():
     """Verifies that the offline deterministic embedding provider produces normalized, reproducible vectors."""
-    provider = DeterministicFallbackEmbeddingProvider(dim=64)
+    provider = HashEmbeddingProvider(dim=64)
     assert provider.dimension == 64
 
     # 1. Determinism
@@ -64,7 +57,7 @@ def test_deterministic_embedding_provider():
 def test_pgvector_store_and_metadata_filtering():
     """Verifies document insertion, metadata filtering, and retrieval in pgvector."""
     store = PgVectorStore()
-    provider = DeterministicFallbackEmbeddingProvider(dim=384)
+    provider = HashEmbeddingProvider(dim=384)
 
     docs = [
         Document(
@@ -105,7 +98,7 @@ def test_pgvector_store_and_metadata_filtering():
 def test_retriever_citation_generation():
     """Verifies citation formatting and top-k retrieval."""
     store = PgVectorStore()
-    provider = DeterministicFallbackEmbeddingProvider(dim=384)
+    provider = HashEmbeddingProvider(dim=384)
 
     doc = Document(
         id="chunk_test_101",
@@ -137,7 +130,7 @@ def test_retriever_citation_generation():
 def test_structured_fundamentals_template():
     """Verifies structured fundamentals templating and ingestion."""
     store = PgVectorStore()
-    provider = DeterministicFallbackEmbeddingProvider(dim=384)
+    provider = HashEmbeddingProvider(dim=384)
     engine = IngestionEngine(store=store, embedding_provider=provider)
 
     mock_info = {
@@ -164,25 +157,91 @@ def test_structured_fundamentals_template():
     assert "Trailing P/E 28.5x" in res[0].text
 
 
-def test_api_v2_rag_query_with_mock_llm(monkeypatch):
-    """Verifies POST /api/v2/rag/query returns answer and citations with mocked LLM."""
-    async def mock_groq(prompt: str, system: str = "") -> str:
-        return "TCS reported strong large-deal momentum and cloud enterprise growth [1]."
+def _seed_tcs():
+    store = PgVectorStore()
+    p = HashEmbeddingProvider(dim=384)
+    text = "TCS wins large cloud deal worth several billion dollars with a European retailer"
+    store.add_documents([Document(id="tcs1", text=text, metadata={"symbol": "TCS", "source": "Test Wire", "doc_type": "news"})],
+                        p.embed_documents([text]))
 
-    monkeypatch.setattr("backend.main._groq_chat", mock_groq)
 
-    payload = {
-        "query": "What are the deal wins for TCS?",
-        "symbol": "TCS",
-        "k": 3
-    }
-    res = client.post("/api/v2/rag/query", json=payload)
+@pytest.fixture
+def _no_min_score(monkeypatch):
+    from config import reset_settings_cache
+    monkeypatch.setenv("RAG_MIN_SCORE", "0")      # hash embeddings are not semantic; thresholding is tested separately
+    reset_settings_cache()
+    yield
+    reset_settings_cache()
+
+
+def _stub_llm(monkeypatch, text):
+    import llm_client
+    async def fake(prompt, system, **kw):
+        return text
+    monkeypatch.setattr(llm_client, "complete", fake)
+
+
+def test_rag_answers_with_valid_citations(monkeypatch, _no_min_score):
+    _seed_tcs()
+    _stub_llm(monkeypatch, "TCS won a large cloud deal [1].")
+    res = client.post("/api/v2/rag/query", json={"query": "TCS cloud deal", "symbol": "TCS", "k": 3})
     assert res.status_code == 200
-    data = res.json()
-    assert "answer" in data
-    assert "citations" in data
-    assert isinstance(data["citations"], list)
-    assert data["query"] == payload["query"]
+    d = res.json()
+    assert d["status"] == "answered" and "[1]" in d["answer"]
+    assert [c["chunk_id"] for c in d["citations"]] == ["tcs1"]
+    assert d["source"] and d["as_of"]
+
+
+def test_rag_refuses_without_evidence_and_never_calls_llm(monkeypatch, _no_min_score):
+    import llm_client
+    async def boom(*a, **k):
+        raise AssertionError("LLM must not be called when nothing is retrieved")
+    monkeypatch.setattr(llm_client, "complete", boom)
+    d = client.post("/api/v2/rag/query", json={"query": "anything about INFY", "symbol": "INFY"}).json()
+    assert d["status"] == "refused" and d["answer"] is None and d["citations"] == []
+    assert d["refusal_reason"]
+
+
+def test_rag_does_not_widen_symbol_filter(monkeypatch, _no_min_score):
+    _seed_tcs()
+    _stub_llm(monkeypatch, "irrelevant [1]")
+    d = client.post("/api/v2/rag/query", json={"query": "TCS cloud deal", "symbol": "WIPRO"}).json()
+    assert d["status"] == "refused"          # TCS evidence must not leak into a WIPRO question
+
+
+@pytest.mark.parametrize("llm_text", ["TCS won a deal.", "TCS won a deal [7].", "INSUFFICIENT_EVIDENCE"])
+def test_rag_refuses_uncited_or_invalid_citations(monkeypatch, _no_min_score, llm_text):
+    _seed_tcs()
+    _stub_llm(monkeypatch, llm_text)
+    d = client.post("/api/v2/rag/query", json={"query": "TCS cloud deal", "symbol": "TCS"}).json()
+    assert d["status"] == "refused" and d["answer"] is None
+
+
+def test_rag_min_score_filters_weak_matches(monkeypatch):
+    _seed_tcs()
+    _stub_llm(monkeypatch, "x [1]")
+    d = client.post("/api/v2/rag/query", json={"query": "completely unrelated zebra topic", "symbol": "TCS"}).json()
+    assert d["status"] == "refused"          # default RAG_MIN_SCORE; hashed vectors score far below it
+
+
+def test_embedding_unavailable_is_503_not_fallback(monkeypatch):
+    from rag import embeddings
+    from rag.embeddings import set_embedding_provider
+    set_embedding_provider(None)
+    def boom(*a, **k):
+        raise embeddings.EmbeddingUnavailable("model missing")
+    monkeypatch.setattr(embeddings, "FastEmbedProvider", boom)
+    res = client.post("/api/v2/rag/query", json={"query": "TCS cloud deal"})
+    assert res.status_code == 503 and res.json()["detail"]["status"] == "unavailable"
+
+
+def test_hash_embedder_is_test_only():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for f in root.rglob("*.py"):
+        if "tests" in f.parts or f.name in ("testing_embeddings.py", "testing_auth.py"):
+            continue
+        assert "testing_embeddings" not in f.read_text(encoding="utf-8"), f
 
 
 def test_api_v2_rag_ingest_requires_admin_role():
@@ -202,7 +261,7 @@ def test_api_v2_rag_ingest_requires_admin_role():
 
 def test_store_upserts_and_ranks_by_cosine_similarity():
     store = PgVectorStore()
-    p = DeterministicFallbackEmbeddingProvider(dim=384)
+    p = HashEmbeddingProvider(dim=384)
     docs = [Document(id="a", text="battery factory expansion", metadata={"symbol": "X"}),
             Document(id="b", text="quarterly dividend declared", metadata={"symbol": "X"})]
     store.add_documents(docs, p.embed_documents([d.text for d in docs]))

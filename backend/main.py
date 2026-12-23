@@ -13,10 +13,10 @@ import httpx
 import logging
 from dotenv import load_dotenv
 
+import llm_client
+from rag.embeddings import get_embedding_provider
+
 load_dotenv()
-GROQ_KEYS = [os.getenv("GROQ_API_KEY"), os.getenv("GROQ_API_KEY_2")]
-GROQ_KEYS = [k for k in GROQ_KEYS if k]  # Filter out None values
-current_key_index = 0
 
 logger = logging.getLogger("investedge")
 logging.basicConfig(level=logging.INFO)
@@ -117,6 +117,8 @@ async def lifespan(_app: FastAPI):
     if not testing():
         validate_for_startup()
         await ensure_schema(get_settings().is_production)
+        if get_settings().is_production:
+            await asyncio.to_thread(get_embedding_provider)   # fail fast if the model is missing
         await _load_instrument_master_at_startup()
         asyncio.create_task(_warmup_background())
         refresher = asyncio.create_task(_refresh_master_daily())
@@ -126,7 +128,7 @@ async def lifespan(_app: FastAPI):
     await dispose_engine()
 
 
-app = FastAPI(title="StockSense AI Backend", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="InvestEdge API", version="2.0.0", lifespan=lifespan)
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -774,43 +776,13 @@ def _clean_ai_output(raw: str) -> str:
     return cleaned
 
 async def _groq_chat(prompt: str, system: str = "You are a financial analyst AI.") -> str:
-    global current_key_index
-    if not GROQ_KEYS:
+    """Short text generation via the shared LLM client. Returns "" (and logs) when the LLM is unavailable;
+    callers must then report the field as unavailable rather than invent text."""
+    try:
+        return _clean_ai_output(await llm_client.complete(prompt, system, endpoint="llm/text", max_tokens=500))
+    except llm_client.LLMError as e:
+        logger.warning("LLM text generation failed: %s", e.detail)
         return ""
-    
-    models = ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.6-27b", "groq/compound-mini"]
-    
-    for attempt in range(len(GROQ_KEYS)):
-        try:
-            key = GROQ_KEYS[current_key_index]
-            for model_name in models:
-                try:
-                    async with httpx.AsyncClient(timeout=15) as client:
-                        resp = await client.post(
-                            "https://api.groq.com/openai/v1/chat/completions",
-                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                            json={
-                                "model": model_name,
-                                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                                "max_tokens": 500, "temperature": 0.3,
-                            },
-                        )
-                        if resp.status_code == 200:
-                            raw = resp.json()["choices"][0]["message"]["content"]
-                            cleaned = _clean_ai_output(raw)
-                            if cleaned:
-                                return cleaned
-                        else:
-                            continue
-                except Exception:
-                    continue
-
-            current_key_index = (current_key_index + 1) % len(GROQ_KEYS)
-        except Exception:
-            current_key_index = (current_key_index + 1) % len(GROQ_KEYS)
-            if attempt == len(GROQ_KEYS) - 1:
-                return ""
-    return ""
 
 def _fetch_single_news(sym: str, max_per: int = 6) -> List[dict]:
     articles: List[dict] = []
@@ -917,7 +889,7 @@ async def market_regime():
         )
         ai_insight = await _groq_chat(prompt, system="You are a senior macro market strategist at an Indian institutional fund.")
         if not ai_insight:
-            ai_insight = f"In the current {regime} environment, maintain balanced portfolio allocation with strict trailing stops on high-beta names."
+            ai_insight = None
 
         return {
             "regime": regime,

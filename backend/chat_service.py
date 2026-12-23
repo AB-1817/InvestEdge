@@ -5,22 +5,19 @@ execution. Clients send only the user's text and an optional conversation id.
 Conversation history is kept in a bounded in-memory store (moves to Postgres
 with the persistence work).
 """
-import asyncio
 import json
 import logging
-import time
 import uuid
-from collections import OrderedDict
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from auth import AuthUser, current_user
 from config import get_settings
 from db.conversation_repo import ConversationRepository
+import llm_client
 from llm_budget import get_budget
 from tool_args import ChartArgs, FundamentalArgs, PortfolioArgs
 
@@ -28,7 +25,6 @@ logger = logging.getLogger("investedge.chat")
 
 router = APIRouter(prefix="/api", tags=["Chat"])
 
-GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_TOOL_TURNS = 4
 MAX_HISTORY_MESSAGES = 20
 MAX_CONVERSATIONS = 1000
@@ -124,63 +120,8 @@ class ChatRequest(BaseModel):
 def get_server_groq_key() -> str:
     keys = get_settings().groq_keys
     if not keys:
-        raise HTTPException(status_code=503, detail="Groq API key is not configured on the backend server.")
+        raise llm_client.LLMNotConfigured()
     return keys[0]
-
-
-async def _call_groq(messages: List[Dict[str, Any]], trace_id: str) -> Dict[str, Any]:
-    settings = get_settings()
-    payload = {
-        "model": settings.chat_model,
-        "messages": messages,
-        "tools": TOOLS,
-        "tool_choice": "auto",
-        "max_tokens": settings.chat_max_tokens,
-        "temperature": 0.3,
-    }
-    headers = {"Authorization": f"Bearer {get_server_groq_key()}", "Content-Type": "application/json"}
-    t0 = time.perf_counter()
-    res = None
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            for attempt in range(2):
-                res = await client.post(GROQ_API_URL, headers=headers, json=payload)
-                if (res.status_code == 429 or res.status_code >= 500) and attempt == 0:
-                    await asyncio.sleep(0.5)
-                    continue
-                break
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="LLM Service request timed out.")
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="LLM Service unreachable.")
-
-    latency_ms = round((time.perf_counter() - t0) * 1000, 2)
-    if not res.is_success:
-        try:
-            msg = res.json().get("error", {}).get("message") or f"status {res.status_code}"
-        except Exception:
-            msg = f"status {res.status_code}"
-        for k in settings.groq_keys:
-            msg = msg.replace(k, "[redacted]")
-        await _record(trace_id, settings.chat_model, 0, 0, latency_ms, "error", msg)
-        raise HTTPException(status_code=502, detail=f"LLM Service Error: {msg}")
-
-    data = res.json()
-    usage = data.get("usage", {})
-    await _record(trace_id, settings.chat_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), latency_ms, "success")
-    return data
-
-
-async def _record(trace_id, model, prompt_tokens, completion_tokens, latency_ms, status, error=None) -> None:
-    try:
-        from observability.metrics import record_llm_call
-        await record_llm_call(
-            trace_id=trace_id, provider="groq", model=model, prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens, latency_ms=latency_ms, status=status,
-            error_message=error, endpoint="/api/chat",
-        )
-    except Exception:
-        logger.warning("Failed to record LLM metrics", exc_info=True)
 
 
 async def _run_tool(name: str, raw_args: str) -> Dict[str, Any]:
@@ -239,23 +180,18 @@ async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(curr
     reply = ""
 
     for _ in range(MAX_TOOL_TURNS):
-        data = await _call_groq(messages, trace_id)
-        tokens_used += int((data.get("usage") or {}).get("total_tokens") or 0)
-        choice = (data.get("choices") or [{}])[0]
-        msg = choice.get("message") or {}
-        reply = msg.get("content") or ""
-        tool_calls = msg.get("tool_calls") or []
-        if not tool_calls:
+        resp = await llm_client.chat(messages, tools=TOOLS, temperature=0.3, endpoint="/api/chat", trace_id=trace_id)
+        tokens_used += resp.total_tokens
+        reply = resp.content
+        if not resp.tool_calls:
             break
-        messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": tool_calls})
-        for tc in tool_calls:
-            fn = tc.get("function") or {}
-            name = fn.get("name", "")
-            result = await _run_tool(name, fn.get("arguments", "{}"))
-            tools_used.append({"name": name, "ok": "error" not in result})
+        messages.append(resp.assistant_message())
+        for tc in resp.tool_calls:
+            result = await _run_tool(tc.name, tc.raw_arguments)
+            tools_used.append({"name": tc.name, "ok": "error" not in result})
             if result.get("chart_data"):
                 charts.append(result)
-            messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": _for_llm(result)})
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": _for_llm(result)})
     else:
         reply = reply or "I could not complete this request within the tool-call limit."
 

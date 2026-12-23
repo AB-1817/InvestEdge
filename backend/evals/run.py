@@ -153,11 +153,11 @@ def run_mock_case(case: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def run_live_case(case: Dict[str, Any]) -> Dict[str, Any]:
-    """Executes case against live ADKRootAgent."""
+    """Executes case against live RootAgent."""
     t0 = time.perf_counter()
-    from agents_v2.root_agent import ADKRootAgent
+    from agents_v2.root_agent import RootAgent
 
-    agent = ADKRootAgent()
+    agent = RootAgent()
     result = await agent.execute(query=case["query"], symbol=case.get("symbol"))
     lat_ms = round((time.perf_counter() - t0) * 1000, 2)
 

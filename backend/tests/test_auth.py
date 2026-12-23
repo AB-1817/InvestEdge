@@ -212,7 +212,7 @@ def test_rate_limit_is_per_user_not_per_ip(monkeypatch):
         return AgentQueryResult(query="q", final_answer="a", trace_id="t", agent_trace=[], citations=[],
                                 reflection_applied=False, total_steps=1, execution_time_ms=1.0, model_provider="m")
 
-    monkeypatch.setattr(ar.ADKRootAgent, "execute", fake)
+    monkeypatch.setattr(ar.RootAgent, "execute", fake)
     monkeypatch.setenv("DAILY_LLM_TOKEN_BUDGET", "1000000000")
     reset_settings_cache()
     import llm_budget

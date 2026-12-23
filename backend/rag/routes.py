@@ -2,8 +2,8 @@
 FastAPI Routes for InvestEdge Vector RAG (/api/v2/rag).
 """
 import logging
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, Header, Request, Depends
+from typing import List, Optional
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 from auth import AuthUser, admin_user
@@ -28,9 +28,13 @@ class RAGQueryRequest(BaseModel):
 class RAGQueryResponse(BaseModel):
     query: str
     symbol: Optional[str] = None
-    answer: str
+    status: str
+    answer: Optional[str] = None
+    refusal_reason: Optional[str] = None
     citations: List[Citation]
     retrieved_count: int
+    source: str
+    as_of: str
 
 
 class RAGIngestRequest(BaseModel):
@@ -42,22 +46,12 @@ async def query_rag_endpoint(req: RAGQueryRequest):
     """
     Semantic similarity search and generative Q&A over financial documents with citations.
     """
-    try:
-        answer, citations = await retriever_instance.answer_with_rag(
-            query=req.query,
-            symbol=req.symbol,
-            k=req.k
-        )
-        return RAGQueryResponse(
-            query=req.query,
-            symbol=req.symbol,
-            answer=answer,
-            citations=citations,
-            retrieved_count=len(citations)
-        )
-    except Exception as e:
-        logger.error(f"Error executing RAG query: {e}")
-        raise HTTPException(status_code=500, detail=f"RAG query execution failed: {str(e)}")
+    result = await retriever_instance.answer_with_rag(query=req.query, symbol=req.symbol, k=req.k)
+    return RAGQueryResponse(
+        query=req.query, symbol=req.symbol, status=result.status, answer=result.answer,
+        refusal_reason=result.refusal_reason, citations=result.citations,
+        retrieved_count=len(result.citations), source=result.source, as_of=result.as_of,
+    )
 
 
 @router.post("/ingest")
