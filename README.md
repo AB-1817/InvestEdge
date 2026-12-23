@@ -35,7 +35,11 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 | Telemetry | LLM call metrics in the database. Sentry and OpenTelemetry only if configured |
 | Delivery | GitHub Actions, Docker, Google Cloud Run (API), GitHub Pages (frontend) |
 
-Architecture details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+## Architecture
+
+![InvestEdge architecture: browser and Supabase Auth call a FastAPI service on Cloud Run, which hands questions to an agent layer backed by Groq (Gemini optional), stores data in Postgres with pgvector and Redis, and reads market data and filings from licensed or public sources](docs/architecture.svg)
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run it locally
 
@@ -104,4 +108,4 @@ deploy/    Cloud Run notes
 docs/      architecture, backtesting limits
 ```
 
-Built by Team Maharudra, started at the ET AI Hackathon 2026.
+Built by Team Maharudra.
