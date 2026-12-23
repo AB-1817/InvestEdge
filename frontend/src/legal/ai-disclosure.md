@@ -4,7 +4,7 @@ InvestEdge uses AI to write explanations and answers. This page says where, how,
 
 ### Where AI is used
 
-- **Chat assistant ("Market Brain") and multi-step analysis.** A large language model (by default Llama 3.3 70B, served by Groq, with Google Gemini as an optional fallback) reads your question, calls tools that fetch prices and indicators, and writes a reply.
+- **Chat assistant ("Market Brain") and multi-step analysis.** A large language model (by default OpenAI's open-weight gpt-oss-120b, served by Groq, with Google Gemini as an optional fallback) reads your question, calls tools that fetch prices and indicators, and writes a reply.
 - **News and filings answers.** Documents are matched to your question with a local embedding model, and the language model writes an answer from the matched text. If nothing relevant is found, the service says so and does not answer.
 - **Summaries on analysis screens.** Short text built from the indicators shown next to it.
 

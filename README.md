@@ -28,7 +28,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 | Backend | Python 3.11, FastAPI, SQLAlchemy and Alembic |
 | Data | Postgres 15+ with pgvector in production; SQLite for local development. Redis for rate limits, budgets and the job queue |
 | Auth | Supabase JWT; broker tokens encrypted with Fernet |
-| LLM | Groq (default Llama 3.3 70B), with optional Gemini fallback, through one shared client |
+| LLM | Groq (default gpt-oss-120b), with optional Gemini fallback, through one shared client |
 | Market data | Upstox or Angel One in production; yfinance in development only. See [backend/data/LICENSING.md](backend/data/LICENSING.md) |
 | Telemetry | LLM call metrics in the database. Sentry and OpenTelemetry only if configured |
 | Delivery | GitHub Actions, Docker, Google Cloud Run (API), GitHub Pages (frontend) |

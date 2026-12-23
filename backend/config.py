@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     environment: str = Field(default="development", alias="ENVIRONMENT")
     groq_api_key: Optional[str] = Field(default=None, alias="GROQ_API_KEY")
     groq_api_key_2: Optional[str] = Field(default=None, alias="GROQ_API_KEY_2")
-    chat_model: str = Field(default="llama-3.3-70b-versatile", alias="CHAT_MODEL")
+    chat_model: str = Field(default="openai/gpt-oss-120b", alias="CHAT_MODEL")
     # Optional fallback provider, tried only when Groq is rate limited, failing or has no key.
     gemini_api_key: Optional[str] = Field(default=None, alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
