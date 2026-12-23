@@ -15,7 +15,8 @@ def _rsi(series: pd.Series, length: int = 14) -> pd.Series:
     avg_gain = gain.ewm(com=length - 1, adjust=False).mean()
     avg_loss = loss.ewm(com=length - 1, adjust=False).mean()
     rs = avg_gain / avg_loss.replace(0, np.nan)
-    return 100 - (100 / (1 + rs))
+    rsi: pd.Series = 100 - (100 / (1 + rs))
+    return rsi
 
 def _macd(series: pd.Series, fast: Any=12, slow: Any=26, signal: Any=9) -> Any:
     ema_fast   = _ema(series, fast)

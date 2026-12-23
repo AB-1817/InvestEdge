@@ -14,7 +14,8 @@ def flatten_cols(df: pd.DataFrame) -> pd.DataFrame:
         df_copy.columns = [c[0].lower() for c in df_copy.columns]
     else:
         df_copy.columns = [c.lower() for c in df_copy.columns]
-    return df_copy
+    out: pd.DataFrame = df_copy
+    return out
 
 
 def get_earnings_event_study(symbol: str) -> EarningsEventStudyResponse:

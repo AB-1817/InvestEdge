@@ -105,13 +105,15 @@ def period_to_days(period: str) -> int:
 def candles_to_frame(rows: List[List[Any]], tz: str = "Asia/Kolkata") -> pd.DataFrame:
     """rows: [timestamp, o, h, l, c, v, ...] in any order -> normalized daily frame."""
     if not rows:
-        return pd.DataFrame(columns=OHLCV_COLUMNS)
+        empty: pd.DataFrame = pd.DataFrame(columns=OHLCV_COLUMNS)
+        return empty
     df = pd.DataFrame([r[:6] for r in rows], columns=["ts", *OHLCV_COLUMNS])
     idx = pd.to_datetime(df.pop("ts"), utc=True).dt.tz_convert(tz).dt.tz_localize(None).dt.normalize()
     df.index = pd.DatetimeIndex(idx, name="date")
     df = df.astype(float).sort_index()
     df = df[~df.index.duplicated(keep="last")]
-    return df[df["close"] > 0]
+    out: pd.DataFrame = df[df["close"] > 0]
+    return out
 
 
 class MarketDataProvider(ABC):

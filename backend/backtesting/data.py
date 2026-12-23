@@ -12,10 +12,11 @@ def _flatten_cols(df: pd.DataFrame) -> pd.DataFrame:
     """Flatten yfinance multi-index columns if present."""
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = [c[0] for c in df.columns]
-    return df.rename(columns={
+    out: pd.DataFrame = df.rename(columns={
         "Open": "open", "High": "high", "Low": "low",
         "Close": "close", "Volume": "volume", "Adj Close": "adj_close"
     })
+    return out
 
 
 def nse_ticker(symbol: str) -> str:
@@ -39,7 +40,8 @@ def fetch_historical_ohlcv(symbol: str, period: str = "3y", force_refresh: bool 
     if not force_refresh and cache_key in _DATA_CACHE:
         timestamp, cached_df = _DATA_CACHE[cache_key]
         if now - timestamp < CACHE_TTL_SECONDS:
-            return cached_df.copy()
+            fresh: pd.DataFrame = cached_df.copy()
+            return fresh
 
     try:
         from data import get_market_data
@@ -66,7 +68,8 @@ def fetch_historical_ohlcv(symbol: str, period: str = "3y", force_refresh: bool 
         df = df[~df.index.duplicated(keep="first")]
 
         _DATA_CACHE[cache_key] = (now, df)
-        return df.copy()
+        result: pd.DataFrame = df.copy()
+        return result
     except Exception as e:
         raise ValueError(f"Failed to fetch market data for {symbol}: {e!s}") from None
 
