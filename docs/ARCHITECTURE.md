@@ -1,291 +1,99 @@
-# InvestEdge — System Architecture
+# InvestEdge architecture
 
-> Version: Post-Phase-8 Production Upgrade  
-> Generated: 2026-11-19
+This describes what the code does today. Anything not built is listed under [Not built](#not-built).
 
----
-
-## High-Level Architecture
+## Components
 
 ```mermaid
 flowchart TD
-    subgraph Client["Frontend — Vercel (React 18 + Vite)"]
-        UI1[ChatUI / Market Brain]
-        UI2[NewsRAG / Intelligence]
-        UI3[LLMMetricsPanel]
-        UI4[Dashboard / Portfolio / Backtesting]
+    UI["Frontend: React + Vite (GitHub Pages)"] -- "HTTPS, Supabase JWT" --> API
+
+    subgraph API["Backend: FastAPI (Cloud Run)"]
+        MW["Middleware: security headers, body-size limit, auth, rate limit, LLM budget"]
+        ROUTES["Routers: chat, analysis, market, news, backtest, track record, me"]
+        AGENTS["agents_v2: root agent, six sub-agents, optional critic"]
+        RAG["rag: embeddings, retriever, ingest, store"]
+        DATA["data: provider service, circuit breaker, cache"]
+        LLM["llm_client: one Groq client, retries, token accounting"]
+        MW --> ROUTES
+        ROUTES --> AGENTS & RAG & DATA
+        AGENTS --> LLM & RAG & DATA
+        ROUTES --> LLM
     end
 
-    subgraph Backend["Backend — Render / Google Cloud Run (FastAPI)"]
-        direction TB
-        HEALTH["/healthz  /readyz"]
-        LEGACY["/api/* — Legacy Endpoints\n(chat, news, patterns, opportunity,\nportfolio, backtest, ledger, regime)"]
-
-        subgraph V2["API v2 — /api/v2/*"]
-            AGR["/api/v2/agent/query"]
-            RAGR["/api/v2/rag/query\n/api/v2/rag/ingest"]
-            MET["/api/v2/metrics/llm\n/api/v2/metrics/llm/recent"]
-        end
-
-        subgraph Agents["Multi-Agent System (backend/agents_v2/)"]
-            ROOT[Root Agent\nHierarchical Delegation]
-            SA1[market_data_agent]
-            SA2[technical_agent]
-            SA3[fundamentals_agent]
-            SA4[news_rag_agent]
-            SA5[portfolio_agent]
-            SA6[risk_agent]
-            CRITIC[Critic / Reflection Engine]
-            ROOT --> SA1 & SA2 & SA3 & SA4 & SA5 & SA6
-            ROOT --> CRITIC
-        end
-
-        subgraph RAG["Vector RAG (backend/rag/)"]
-            EMB[Embeddings\nGemini or Fake Fallback]
-            CHR[Chroma Vector Store\nPersistent Local]
-            ING[Ingest Pipeline\nNews + Fundamentals]
-            RET[Retriever\nTop-k MMR + Citations]
-            EMB --> CHR
-            ING --> EMB
-            CHR --> RET
-        end
-
-        subgraph OBS["Observability (backend/observability/)"]
-            METR[Internal Metrics\nSQLite llm_metrics table]
-            LANG[Langfuse Traces\nOptional — NullTracer fallback]
-            SESS[Session State\nBounded history + summarization]
-        end
-
-        subgraph EVALS["Evaluation Harness (backend/evals/)"]
-            GOLD[golden.jsonl\n32 cases]
-            RUN["python -m backend.evals.run\n--mock or --live"]
-            GATE[CI Quality Gate\nFails if metrics regress]
-        end
-    end
-
-    subgraph External["External Services"]
-        GROQ[Groq Cloud\nLLaMA 3.3 70B]
-        GEM[Google Gemini\nEmbeddings + LLM]
-        YF[yfinance / NSE\nMarket Data]
-        LF[Langfuse Cloud\nOptional Tracing]
-        GCR[GCP Secret Manager\nSecrets at Runtime]
-    end
-
-    Client -- "HTTPS VITE_API_URL" --> Backend
-    AGR --> Agents
-    RAGR --> RAG
-    MET --> OBS
-    LEGACY --> OBS
-    Agents --> OBS
-    SA4 --> RAG
-    Agents --> GROQ & GEM
-    RAG --> GEM
-    LEGACY --> GROQ & YF
-    OBS --> LANG --> LF
-    OBS --> METR
-    Backend --> GCR
+    API --> PG[("Postgres + pgvector<br/>signals, conversations, LLM calls, RAG chunks")]
+    API --> REDIS[("Redis<br/>rate limits, daily token budget, job queue")]
+    WORKER["Arq worker: outcome evaluation, RAG ingest"] --> PG & REDIS
+    LLM --> GROQ["Groq"]
+    DATA --> BROKER["Upstox / Angel One (production)<br/>yfinance (development only)"]
+    MW --> SUPA["Supabase: auth keys (JWKS), broker_tokens with RLS"]
+    API -. "only if configured" .-> OBS["Sentry, OTLP traces"]
 ```
 
----
+The worker is a separate service (`python -m arq jobs.WorkerSettings`) and is not deployed by CI.
 
-## Data Flow — Agent Query
+## Request path
+
+1. `AuthMiddleware` classifies the route. Public routes are health checks and API docs. Everything else needs a valid Supabase JWT. Admin routes need `app_metadata.role = "admin"`.
+2. Rate limiting is per user or IP, using Redis. In development without Redis it is per process.
+3. Routes that call a model are charged against a per-user daily token budget (`DAILY_LLM_TOKEN_BUDGET`).
+4. Every response that carries a number also carries `source` and `as_of`. If no provider can answer, the response is `{"status":"unavailable","as_of","source","reason"}` and the frontend shows "Data unavailable".
+
+## Agent query
 
 ```mermaid
 sequenceDiagram
     participant FE as Frontend
-    participant API as FastAPI /api/v2/agent/query
-    participant ROOT as Root Agent
-    participant SUB as Sub-Agent (ReAct Loop)
-    participant TOOL as Tool (wraps existing backend logic)
-    participant CRITIC as Critic / Reflection
-    participant LLM as Groq / Gemini
-    participant OBS as Observability Layer
-
-    FE->>API: POST {query, symbol, max_steps}
-    API->>ROOT: execute(query)
-    ROOT->>SUB: delegate(query, context)
-    loop ReAct steps (max_steps)
-        SUB->>LLM: reason(query + observations)
-        LLM-->>SUB: thought + tool_call
-        SUB->>TOOL: execute(args)
+    participant API as /api/v2/agent/query
+    participant ROOT as Root agent
+    participant SUB as Sub-agent
+    participant TOOL as Tools
+    participant LLM as Groq
+    FE->>API: query, symbol
+    API->>ROOT: run
+    ROOT->>SUB: delegate
+    loop up to max_steps
+        SUB->>LLM: messages + tool schemas
+        LLM-->>SUB: tool call
+        SUB->>TOOL: execute (validated arguments)
         TOOL-->>SUB: observation
-        OBS->>OBS: record tool latency
     end
-    SUB-->>ROOT: draft answer + evidence
-    ROOT->>CRITIC: check_groundedness(draft, evidence)
-    CRITIC->>LLM: critique(draft)
-    LLM-->>CRITIC: flagged_claims
-    CRITIC-->>ROOT: revised answer
-    ROOT->>OBS: record_llm_call(tokens, latency, cost)
-    ROOT-->>API: AgentQueryResult {answer, trace, citations, trace_id}
-    API-->>FE: JSON response
+    SUB-->>ROOT: draft + evidence
+    ROOT->>LLM: critic pass (if AGENT_ENABLE_REFLECTION)
+    ROOT-->>API: answer, trace, citations, trace_id
 ```
 
----
+Tool arguments are validated (`tool_args.py`). Retrieved text is placed in the prompt as untrusted data. Each LLM call is recorded in the `llm_metrics` table with its trace ID.
 
-## Data Flow — RAG Query
+## RAG
 
-```mermaid
-sequenceDiagram
-    participant USER as User / Agent
-    participant API as /api/v2/rag/query
-    participant RET as Retriever
-    participant EMB as Embeddings Provider
-    participant CHR as Chroma Store
-    participant LLM as LLM (answer synthesis)
+Documents are chunked, embedded locally with BAAI/bge-small-en-v1.5 (384 dimensions) and stored in Postgres with pgvector. A query is embedded, the nearest chunks are retrieved, and chunks below `RAG_MIN_SCORE` are dropped. If none remain, the endpoint refuses with a reason. If some remain, the model must answer only from them and cite each claim as `[n]`. An answer without valid `[n]` citations is withheld. Without Postgres the RAG endpoints answer 503.
 
-    USER->>API: POST {query, symbol, k, use_mmr}
-    API->>RET: retrieve(query, filters)
-    RET->>EMB: embed(query)
-    EMB-->>RET: query_vector
-    RET->>CHR: similarity_search(vector, k, filters)
-    CHR-->>RET: top-k chunks + metadata
-    RET->>RET: MMR rerank (if use_mmr)
-    RET-->>API: chunks + citations [{source, url, chunk_id, published_at}]
-    API->>LLM: synthesize(query, chunks)
-    LLM-->>API: answer
-    API-->>USER: {answer, citations, retrieved_count}
-```
+## Data and money-adjacent features
 
----
+- **Market data:** `data/service.py` tries providers in order behind a circuit breaker and a cache. Production never builds the yfinance provider. See [backend/data/LICENSING.md](../backend/data/LICENSING.md).
+- **Backtester:** deterministic engine, next-open fills, flat costs. Limits are in [BACKTESTING.md](BACKTESTING.md) and returned with every result.
+- **Signal ledger:** signals are written when generated; the worker later resolves outcomes against Nifty 50 at fixed horizons.
+- **Calibration:** `calibration.py` has Brier score and reliability bins. No score is yet calibrated, so none is called a probability.
 
-## Ingestion Pipeline
+## Storage
 
-```mermaid
-flowchart LR
-    subgraph Sources
-        NEWS[News Articles\nvia /api/news]
-        RADAR[Opportunity Radar\nFilings, Bulk Deals,\nInsider Trades]
-        FUNDS[Fundamentals\nQuarterly results,\nP/E, ROE, EPS]
-    end
+| Store | Contents |
+|---|---|
+| Postgres | `signals`, `signal_outcomes`, `conversations`, `messages`, `llm_metrics`, `rag_chunks`. Schema is managed by Alembic (`backend/migrations`). |
+| Supabase | Users, and `broker_tokens` (Fernet ciphertext) under row-level security. |
+| Redis | Rate-limit counters, daily token budgets, Arq queue. |
+| SQLite | Development fallback only. |
 
-    subgraph Processing
-        CHUNK[Chunker\nOverlap=50 tokens\nMax=512 tokens]
-        META[Metadata Tagging\nsymbol, source,\npublished_at, doc_type, url]
-    end
+## Delivery
 
-    subgraph Storage
-        EMB2[Embedding Model]
-        CHR2[Chroma Collection\ninvestedge_knowledge]
-    end
+GitHub Actions: lint and types, tests with a coverage gate, eval gate and Docker build run on every push. On `main`, if the `GCP_*` repository variables exist, the image is pushed to Artifact Registry and deployed to Cloud Run through Workload Identity Federation, followed by a `/readyz` smoke test. The frontend has its own workflow (typecheck, vitest, build, Playwright) and is published to GitHub Pages.
 
-    Sources --> CHUNK --> META --> EMB2 --> CHR2
-```
+## Not built
 
----
-
-## Observability Stack
-
-```mermaid
-flowchart TD
-    subgraph Every LLM Call
-        CALL[LLM API Call\nGroq or Gemini]
-        REC[record_llm_call\nlatency, tokens in/out,\ncost, model, trace_id]
-    end
-
-    subgraph Storage
-        SQLITE[SQLite — llm_metrics table\nAlways enabled]
-        LANGFUSE[Langfuse Cloud\nNested spans per agent run\nOnly if LANGFUSE_* keys set]
-        NULLTRACE[NullTracer\nNo-op when no keys]
-    end
-
-    subgraph API
-        SUM[GET /api/v2/metrics/llm\np50/p95 latency, total tokens,\ntotal cost, error rate]
-        REC2[GET /api/v2/metrics/llm/recent\nLast N calls with trace IDs]
-    end
-
-    subgraph Frontend
-        PANEL[LLMMetricsPanel.jsx\nCompact bar in ChatUI header\nFull panel in NewsRAG sidebar]
-    end
-
-    CALL --> REC
-    REC --> SQLITE --> SUM & REC2
-    REC --> LANGFUSE
-    SUM & REC2 --> PANEL
-```
-
----
-
-## Deployment Topology
-
-```mermaid
-flowchart LR
-    GH[GitHub main branch]
-
-    subgraph CI["GitHub Actions"]
-        LINT[ruff lint]
-        TYPE[mypy typecheck]
-        TEST[pytest 65 tests]
-        DOCKER[docker build]
-        EVAL[evals --mock gate]
-        LINT --> TYPE --> TEST --> DOCKER --> EVAL
-    end
-
-    subgraph Deploy["Deployment Options"]
-        RENDER[Render\nAuto-deploy from GitHub\nSimple PaaS]
-        GCR2[Google Cloud Run\nDocker image → Artifact Registry\nSecrets from Secret Manager\nMin 1 / Max 10 instances]
-        VERCEL[Vercel\nReact 18 + Vite\nVITE_API_URL env var only]
-    end
-
-    GH --> CI
-    CI --> RENDER & GCR2 & VERCEL
-```
-
----
-
-## Security Architecture
-
-```mermaid
-flowchart TD
-    REQ[Incoming Request]
-
-    REQ --> RL[Rate Limiter\nIn-memory per IP\nTier: api / v2-agent / v2-rag / metrics]
-    RL --> SZ[Size Check\nBody ≤ 1 MB on v2 routes]
-    SZ --> VAL[Pydantic Validation\nAll fields typed and bounded]
-    VAL --> ROUTE{Route}
-
-    ROUTE -->|/api/v2/rag/ingest| AUTH[X-Admin-Token\nor Bearer Auth\nRAG_ADMIN_TOKEN env]
-    ROUTE -->|/api/v2/agent/query| INJECT[Prompt Injection Guard\nRetrieved text wrapped in\nUNTRUSTED DATA delimiters]
-    ROUTE -->|Other| PROC[Processing]
-
-    AUTH --> PROC
-    INJECT --> PROC
-    PROC --> RESP[Response]
-
-    subgraph NO["Never"]
-        NOKEY[No LLM keys in frontend bundle]
-        NOHC[No secrets hardcoded]
-        NOFW[No instruction-following from retrieved text]
-    end
-```
-
----
-
-## Module Dependency Map
-
-```mermaid
-flowchart TD
-    MAIN[main.py\nFastAPI App] --> CHAT[chat_service.py]
-    MAIN --> ORCH[orchestrator.py\nLegacy]
-    MAIN --> AR[agents_v2/routes.py]
-    MAIN --> RR[rag/routes.py]
-    MAIN --> MR[observability/routes.py]
-
-    AR --> ROOT2[agents_v2/root_agent.py]
-    ROOT2 --> SUBS[agents_v2/subagents.py]
-    ROOT2 --> TOOLS2[agents_v2/tools.py]
-    ROOT2 --> CRIT[agents_v2/reflection.py]
-    ROOT2 --> PROV[agents_v2/providers.py]
-    PROV --> OBS2[observability/metrics.py]
-    PROV --> TRAC[observability/tracer.py]
-
-    RR --> RETR[rag/retriever.py]
-    RETR --> STORE[rag/store.py]
-    RETR --> EMBED[rag/embeddings.py]
-    RR --> INGEST[rag/ingest.py]
-    INGEST --> STORE
-
-    CHAT --> OBS2
-    TOOLS2 --> ORCH
-```
-
+- Per-user portfolios stored server-side.
+- Self-service account and chat deletion.
+- Corporate-action adjustment of prices.
+- A licensed source for fundamentals, news and earnings dates.
+- Automatic retention limits on `llm_metrics`.
+- Per-user broker OAuth in the UI (the API exists).

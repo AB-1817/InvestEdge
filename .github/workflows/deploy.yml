@@ -38,6 +38,11 @@ jobs:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_OPERATOR_NAME: ${{ vars.VITE_OPERATOR_NAME }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          VITE_GRIEVANCE_OFFICER: ${{ vars.VITE_GRIEVANCE_OFFICER }}
+          VITE_JURISDICTION: ${{ vars.VITE_JURISDICTION }}
+          VITE_LEGAL_DATE: ${{ vars.VITE_LEGAL_DATE }}
 
       - name: SPA fallback for client-side routes
         run: cp frontend/dist/index.html frontend/dist/404.html

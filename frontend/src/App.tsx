@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { ApiError } from "./api";
 import { supabase, useSession } from "./auth";
 import ErrorBoundary from "./components/ErrorBoundary";
+import LegalPage, { LEGAL_PAGES } from "./components/LegalPage";
 import Login from "./components/Login";
 import OnboardingGuide from "./components/OnboardingGuide";
 import Sidebar from "./components/Sidebar";
@@ -45,6 +46,8 @@ function Shell() {
   );
   const onNav = (id: string) => navigate(pathFor(id));
 
+  const legal = LEGAL_PAGES.find((p) => p.path === location.pathname);
+  if (legal) return <LegalPage file={legal.file} />;
   if (session === undefined) return <Loading label="Checking your session" />;
   if (!session) return <Login />;
 

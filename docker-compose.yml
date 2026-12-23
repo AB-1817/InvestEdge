@@ -1,52 +1,58 @@
-version: "3.8"
-
+# Local development stack: Postgres (pgvector), Redis, migrations, API and worker.
+# Not verified end to end in CI. Supabase is not included: set SUPABASE_URL / SUPABASE_ANON_KEY in .env,
+# otherwise protected endpoints answer 503 by design.
 services:
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: investedge-backend
-    ports:
-      - "8000:8000"
+  db:
+    image: pgvector/pgvector:pg16
     environment:
-      - PORT=8000
-      - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - GROQ_API_KEY_2=${GROQ_API_KEY_2:-}
-      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
-      - INVESTEDGE_DB_PATH=/app/data/investedge.db
-      - CHROMA_HOST=chroma
-      - CHROMA_PORT=8000
-      - USE_VECTOR_RAG=${USE_VECTOR_RAG:-false}
-    volumes:
-      - backend-data:/app/data
+      POSTGRES_USER: investedge
+      POSTGRES_PASSWORD: investedge
+      POSTGRES_DB: investedge
+    volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    restart: unless-stopped
-    depends_on:
-      chroma:
-        condition: service_started
+      test: ["CMD-SHELL", "pg_isready -U investedge"]
+      interval: 5s
+      retries: 10
 
-  # Optional local Chroma vector database service for Phase 2 RAG
-  chroma:
-    image: chromadb/chroma:0.5.5
-    container_name: investedge-chroma
-    ports:
-      - "8001:8000"
-    volumes:
-      - chroma-data:/chroma/chroma
-    environment:
-      - IS_PERSISTENT=TRUE
-      - PERSIST_DIRECTORY=/chroma/chroma
-      - ANONYMIZED_TELEMETRY=FALSE
-    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    working_dir: /app
+    environment: &env
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+asyncpg://investedge:investedge@db:5432/investedge
+      REDIS_URL: redis://redis:6379/0
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      BROKER_TOKEN_KEY: ${BROKER_TOKEN_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      PORT: "8080"
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    build: ./backend
+    ports: ["8080:8080"]
+    environment: *env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "arq", "jobs.WorkerSettings"]
+    environment: *env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
 
 volumes:
-  backend-data:
-    driver: local
-  chroma-data:
-    driver: local
-
+  pgdata:

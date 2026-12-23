@@ -48,3 +48,10 @@ test("no horizontal overflow on small screens", async ({ page, isMobile }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("legal pages are readable without signing in", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: /privacy notice/i })).toBeVisible();
+  await page.goto("/ai-disclosure");
+  await expect(page.getByRole("heading", { name: /ai use disclosure/i })).toBeVisible();
+});
