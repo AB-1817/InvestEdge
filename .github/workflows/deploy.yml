@@ -31,8 +31,9 @@ jobs:
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
 
+      # Pages serves the site at /<repo-name>/, so assets and routes need that prefix.
       - name: Build
-        run: npm run build
+        run: npm run build -- --base=/${{ github.event.repository.name }}/
         working-directory: frontend
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}

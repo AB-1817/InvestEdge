@@ -98,7 +98,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <QueryClientProvider client={client}>
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
           <Shell />
         </BrowserRouter>
       </QueryClientProvider>
