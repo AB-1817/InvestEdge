@@ -52,7 +52,7 @@ async def get_llm_metrics_summary(hours: int = Query(24, ge=1, le=168, descripti
     - per-model usage breakdown
     """
     try:
-        data = get_metrics_summary(hours=hours)
+        data = await get_metrics_summary(hours=hours)
         return data
     except Exception as e:
         raise HTTPException(500, f"Failed to retrieve LLM metrics summary: {str(e)}")
@@ -65,7 +65,7 @@ async def get_recent_llm_calls(limit: int = Query(50, ge=1, le=200, description=
     token counts, latency, tokens/sec, and estimated cost.
     """
     try:
-        records = get_recent_calls(limit=limit)
+        records = await get_recent_calls(limit=limit)
         return {"count": len(records), "records": records}
     except Exception as e:
         raise HTTPException(500, f"Failed to retrieve recent LLM calls: {str(e)}")

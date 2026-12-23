@@ -1,20 +1,20 @@
-import pandas as pd
+import asyncio
 import logging
 
 from data import get_market_data
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List
 
-from storage import SignalLedgerRepository
+from db.ledger_repo import SignalLedgerRepository
 
 
-def evaluate_pending_signals() -> Dict[str, Any]:
+async def evaluate_pending_signals() -> Dict[str, Any]:
     """
     Evaluates PENDING signal outcomes against market data.
     Enforces trading-day horizons (1D, 5D, 15D future sessions).
     Idempotent: Only updates pending records; resolved outcomes remain immutable.
     """
-    pending_list = SignalLedgerRepository.get_pending_outcomes()
+    pending_list = await SignalLedgerRepository.get_pending_outcomes()
     if not pending_list:
         return {"evaluated": 0, "resolved": 0, "message": "No pending signal outcomes found."}
 
@@ -28,19 +28,19 @@ def evaluate_pending_signals() -> Dict[str, Any]:
 
     # Fetch Nifty 50 Benchmark Data
     try:
-        bm_close = get_market_data().history("^NSEI", "1y").frame["close"]
+        bm_close = (await asyncio.to_thread(get_market_data().history, "^NSEI", "1y")).frame["close"]
     except Exception:
         bm_close = None
     if bm_close is None or bm_close.empty:
         # Without a benchmark, alpha cannot be computed. Leave everything PENDING rather than record alpha = raw return.
         logging.getLogger("investedge.outcomes").warning("Benchmark data unavailable; outcomes left pending.")
         return {"evaluated": len(pending_list), "resolved": 0, "message": "Benchmark data unavailable; outcomes left pending.",
-                "timestamp": datetime.now().isoformat()}
+                "timestamp": datetime.now(timezone.utc).isoformat()}
 
     for sym, items in symbol_map.items():
         ticker = sym if sym.endswith(".NS") or sym.endswith(".BO") else sym + ".NS"
         try:
-            raw = get_market_data().history(ticker, "1y").frame
+            raw = (await asyncio.to_thread(get_market_data().history, ticker, "1y")).frame
             if len(raw) < 10:
                 continue
 
@@ -76,7 +76,7 @@ def evaluate_pending_signals() -> Dict[str, Any]:
                     continue
 
                 # Return calculation based on direction
-                if direction == "BUY":
+                if direction == "bullish":
                     ret_pct = round(((outcome_price - sig_price) / sig_price) * 100.0, 2)
                 else:
                     ret_pct = round(((sig_price - outcome_price) / sig_price) * 100.0, 2)
@@ -104,7 +104,7 @@ def evaluate_pending_signals() -> Dict[str, Any]:
                 else:
                     res_str = "NEUTRAL"
 
-                updated = SignalLedgerRepository.update_outcome(
+                updated = await SignalLedgerRepository.update_outcome(
                     outcome_id=outcome_id,
                     evaluation_date=eval_date,
                     outcome_price=round(outcome_price, 2),
@@ -122,5 +122,5 @@ def evaluate_pending_signals() -> Dict[str, Any]:
     return {
         "evaluated": len(pending_list),
         "resolved": resolved_count,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }

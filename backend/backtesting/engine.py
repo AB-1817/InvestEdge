@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Tuple, Optional
 
 from .models import (
@@ -235,7 +235,7 @@ def run_backtest(req: BacktestRequest) -> BacktestResult:
         trades=trades,
         equity_curve=equity_points,
         parameters=params_metadata,
-        generated_at=datetime.now().isoformat(),
+        generated_at=datetime.now(timezone.utc).isoformat(),
         disclosure=disclosure
     )
 

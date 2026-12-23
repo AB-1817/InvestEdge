@@ -10,11 +10,18 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from backend.rag.embeddings import DeterministicFallbackEmbeddingProvider, get_embedding_provider
-from backend.rag.store import ChromaVectorStore, Document
+from backend.rag.store import PgVectorStore, Document
 from backend.rag.ingest import chunk_text, IngestionEngine
 from backend.rag.retriever import Retriever, Citation, mmr_rerank
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _offline_embeddings(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "fake")      # real providers are network calls
+    import rag.routes
+    monkeypatch.setattr(rag.routes.retriever_instance, "embedder", DeterministicFallbackEmbeddingProvider(dim=384))
 
 
 def test_chunk_text_edge_cases():
@@ -54,11 +61,10 @@ def test_deterministic_embedding_provider():
     assert abs(norm - 1.0) < 1e-3
 
 
-def test_chroma_vector_store_and_metadata_filtering(tmp_path):
-    """Verifies document insertion, metadata filtering, and retrieval in Chroma."""
-    test_persist_dir = str(tmp_path / "test_chroma")
-    store = ChromaVectorStore(collection_name="test_collection", persist_directory=test_persist_dir)
-    provider = DeterministicFallbackEmbeddingProvider(dim=64)
+def test_pgvector_store_and_metadata_filtering():
+    """Verifies document insertion, metadata filtering, and retrieval in pgvector."""
+    store = PgVectorStore()
+    provider = DeterministicFallbackEmbeddingProvider(dim=384)
 
     docs = [
         Document(
@@ -96,11 +102,10 @@ def test_chroma_vector_store_and_metadata_filtering(tmp_path):
     assert res_q[0].id == "doc3"
 
 
-def test_retriever_citation_generation(tmp_path):
+def test_retriever_citation_generation():
     """Verifies citation formatting and top-k retrieval."""
-    test_persist_dir = str(tmp_path / "test_chroma_citations")
-    store = ChromaVectorStore(collection_name="test_cit", persist_directory=test_persist_dir)
-    provider = DeterministicFallbackEmbeddingProvider(dim=64)
+    store = PgVectorStore()
+    provider = DeterministicFallbackEmbeddingProvider(dim=384)
 
     doc = Document(
         id="chunk_test_101",
@@ -129,11 +134,10 @@ def test_retriever_citation_generation(tmp_path):
     assert "TCS wins" in cit.text_snippet
 
 
-def test_structured_fundamentals_template(tmp_path):
+def test_structured_fundamentals_template():
     """Verifies structured fundamentals templating and ingestion."""
-    test_persist_dir = str(tmp_path / "test_chroma_fund")
-    store = ChromaVectorStore(collection_name="test_fund", persist_directory=test_persist_dir)
-    provider = DeterministicFallbackEmbeddingProvider(dim=64)
+    store = PgVectorStore()
+    provider = DeterministicFallbackEmbeddingProvider(dim=384)
     engine = IngestionEngine(store=store, embedding_provider=provider)
 
     mock_info = {
@@ -189,7 +193,39 @@ def test_api_v2_rag_ingest_requires_admin_role():
     assert client.post("/api/v2/rag/ingest", json=body, headers={"Authorization": ""}).status_code == 401
     assert client.post("/api/v2/rag/ingest", json=body).status_code == 403   # default test user is not admin
     admin = {"Authorization": "Bearer " + make_token(admin=True)}
-    with patch("backend.rag.routes.run_full_ingestion", return_value={"status": "success", "count": 10}):
+    with patch("rag.routes.enqueue", new=AsyncMock(return_value={"status": "queued", "job_id": "j1"})) as q:
         res_ok = client.post("/api/v2/rag/ingest", json=body, headers=admin)
         assert res_ok.status_code == 200
-        assert res_ok.json()["status"] == "success"
+        assert res_ok.json() == {"status": "queued", "job_id": "j1"}
+        q.assert_awaited_once_with("ingest_rag", ["TCS"])
+
+
+def test_store_upserts_and_ranks_by_cosine_similarity():
+    store = PgVectorStore()
+    p = DeterministicFallbackEmbeddingProvider(dim=384)
+    docs = [Document(id="a", text="battery factory expansion", metadata={"symbol": "X"}),
+            Document(id="b", text="quarterly dividend declared", metadata={"symbol": "X"})]
+    store.add_documents(docs, p.embed_documents([d.text for d in docs]))
+    store.add_documents([Document(id="a", text="battery factory expansion", metadata={"symbol": "Y"})],
+                        p.embed_documents(["battery factory expansion"]))          # same id: update, not duplicate
+    assert store.count() == 2
+    hits = store.similarity_search(p.embed_query("battery factory expansion"), k=2)
+    assert hits[0].id == "a" and hits[0].score > hits[1].score and hits[0].metadata["symbol"] == "Y"
+    store.clear()
+    assert store.count() == 0
+
+
+def test_store_rejects_wrong_dimension():
+    store = PgVectorStore()
+    with pytest.raises(ValueError, match="384"):
+        store.add_documents([Document(id="z", text="t", metadata={})], [[0.1] * 64])
+
+
+def test_store_is_unavailable_without_postgres(monkeypatch):
+    from config import reset_settings_cache
+    from fastapi import HTTPException
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///dev.db")
+    reset_settings_cache()
+    with pytest.raises(HTTPException) as e:
+        PgVectorStore()
+    assert e.value.status_code == 503 and "Postgres" in e.value.detail

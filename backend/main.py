@@ -70,6 +70,8 @@ from symbols import Symbol, validate_symbol
 from auth import AuthMiddleware
 from routes_me import router as me_router
 from contextlib import asynccontextmanager
+from db import dispose_engine
+from db.bootstrap import ensure_schema
 
 def get_cors_origins() -> list:
     raw_env = os.getenv("CORS_ORIGINS", "").strip()
@@ -114,12 +116,14 @@ async def _refresh_master_daily() -> None:
 async def lifespan(_app: FastAPI):
     if not testing():
         validate_for_startup()
+        await ensure_schema(get_settings().is_production)
         await _load_instrument_master_at_startup()
         asyncio.create_task(_warmup_background())
         refresher = asyncio.create_task(_refresh_master_daily())
     yield
     if not testing():
         refresher.cancel()
+    await dispose_engine()
 
 
 app = FastAPI(title="StockSense AI Backend", version="2.0.0", lifespan=lifespan)
@@ -185,9 +189,10 @@ async def healthz_check():
 @app.get("/readyz", tags=["Health"])
 async def readiness_check():
     try:
-        from storage import get_db_connection
-        with get_db_connection() as conn:
-            conn.execute("SELECT 1").fetchone()
+        from sqlalchemy import text
+        from db import get_engine
+        async with get_engine().connect() as conn:
+            await conn.execute(text("SELECT 1"))
         db_ready = True
     except Exception as e:
         logger.warning(f"Readiness check DB warning: {e}")
@@ -196,7 +201,7 @@ async def readiness_check():
     return {
         "status": "ready" if db_ready else "degraded",
         "database": "ok" if db_ready else "error",
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }
 
 @app.get("/api/earnings/event-study/{symbol}", tags=["Earnings"])
@@ -455,11 +460,11 @@ async def detect_patterns(req: PatternReq):
 
         if price_now and bias in ["bullish", "bearish"]:
             try:
-                record_investedge_signal(
+                await record_investedge_signal(
                     symbol=req.symbol.upper().replace(".NS", "").replace(".BO", ""),
                     signal_type=signals[0]["type"] if signals else "Technical Setup",
                     strategy_name="Chart Pattern Detector",
-                    signal_direction="BUY" if bias == "bullish" else "SELL",
+                    signal_direction=bias,
                     signal_price=price_now,
                     snapshot={"rsi": sf(rsi), "ema50": sf(ema50), "bias": bias, "signals_count": len(signals)},
                 )
@@ -494,7 +499,7 @@ async def detect_patterns(req: PatternReq):
             "signals": signals,
             "backtest": backtest_str,
             "chart": chart_data,
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
             "source": data_src,
             "as_of": data_as_of,
         }
@@ -625,7 +630,7 @@ async def fundamental_analysis(req: OppReq):
                 "dividend_yield": f"{div_y:.2f}%" if div_y else "N/A",
             },
             "signals": signals,
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
         }
 
     except HTTPException:
@@ -740,7 +745,7 @@ async def analyze_portfolio(req: PortfolioReq):
             "total_pnl_pct": t_pnl_pct,
             "count": len(results),
         },
-        "generated_at": datetime.now().isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -930,7 +935,7 @@ async def market_regime():
             },
             "ai_insight": ai_insight,
             "regime_days": 29,
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
             "source": regime_src,
             "as_of": regime_as_of,
         }
@@ -965,12 +970,8 @@ async def earnings_predictor(symbol: str):
         rev_growth   = sf((info.get("revenueGrowth") or 0) * 100)
         earnings_growth = sf((info.get("earningsGrowth") or 0) * 100)
 
-        news_articles = []
-        for item in (t.news or [])[:6]:
-            c = item.get("content") or {}
-            title = c.get("title") or item.get("title", "")
-            if title:
-                news_articles.append(title)
+        # Headlines come from the dev-only news source; empty in production (no licensed feed).
+        news_articles = [a["title"] for a in await asyncio.to_thread(_fetch_single_news, ticker, 6)]
 
         bull_keywords = ["beat", "growth", "strong", "surge", "record", "profit", "rallies", "upgrade", "outperform"]
         bear_keywords = ["miss", "weak", "fall", "loss", "decline", "drop", "downgrade", "probe", "cut", "penalty"]

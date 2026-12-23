@@ -16,12 +16,5 @@ create policy broker_tokens_insert on public.broker_tokens for insert with check
 create policy broker_tokens_update on public.broker_tokens for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy broker_tokens_delete on public.broker_tokens for delete using (auth.uid() = user_id);
 
-create table if not exists public.conversations (
-  id         text primary key,
-  user_id    uuid not null references auth.users (id) on delete cascade,
-  messages   jsonb not null default '[]',
-  updated_at timestamptz not null default now()
-);
-alter table public.conversations enable row level security;
-alter table public.conversations force row level security;
-create policy conversations_owner on public.conversations for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- Conversations, signals, metrics and RAG chunks are owned by Alembic (backend/migrations). The API connects
+-- with a normal database role and filters by user_id in code; they are not exposed through PostgREST.

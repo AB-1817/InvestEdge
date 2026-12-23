@@ -18,7 +18,7 @@ import sys
 import json
 import time
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List
 import numpy as np
 
@@ -252,7 +252,7 @@ def evaluate_all(cases: List[Dict[str, Any]], is_live: bool = False) -> Dict[str
     )
 
     summary = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "mode": "live" if is_live else "mock",
         "total_cases_evaluated": len(results),
         "gate_passed": gate_passed,

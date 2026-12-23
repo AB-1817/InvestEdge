@@ -3,8 +3,8 @@ from fastapi import APIRouter, HTTPException, Query
 from typing import List, Optional, Dict, Any
 
 from models_ledger import TrackRecordSummary
-from storage import SignalLedgerRepository
-from outcome_evaluator import evaluate_pending_signals
+from db.ledger_repo import SignalLedgerRepository
+from jobs import enqueue
 
 router = APIRouter(prefix="/api/track-record", tags=["Live Signal Track Record"])
 
@@ -15,7 +15,7 @@ async def get_track_record_summary(horizon_days: int = Query(default=15, descrip
     Computes aggregate track record statistics from RESOLVED live InvestEdge signals.
     Prominently displays sample size n to preserve statistical honesty.
     """
-    signals = SignalLedgerRepository.list_signals(horizon_days=horizon_days, limit=1000)
+    signals = await SignalLedgerRepository.list_signals(horizon_days=horizon_days, limit=1000)
     
     total = len(signals)
     resolved_list = [s for s in signals if s.get("status") == "RESOLVED" and s.get("return_pct") is not None]
@@ -83,7 +83,7 @@ async def get_track_record_signals(
     """
     Returns list of live InvestEdge signals and their resolved/pending outcomes.
     """
-    signals = SignalLedgerRepository.list_signals(
+    signals = await SignalLedgerRepository.list_signals(
         symbol=symbol,
         signal_type=signal_type,
         result=result,
@@ -99,7 +99,7 @@ async def get_signal_audit_detail(signal_id: str):
     Returns full audit trail snapshot for a specific live signal.
     Exposes original price, indicators, market regime, confidence, and engine version at prediction time.
     """
-    detail = SignalLedgerRepository.get_signal_detail(signal_id)
+    detail = await SignalLedgerRepository.get_signal_detail(signal_id)
     if not detail:
         raise HTTPException(status_code=404, detail=f"Signal '{signal_id}' not found in ledger.")
     return detail
@@ -108,7 +108,7 @@ async def get_signal_audit_detail(signal_id: str):
 @router.post("/evaluate")
 async def trigger_outcome_evaluation():
     """
-    Triggers evaluation of pending live signals against trading-day market sessions.
-    Idempotent and safe to invoke manually or via scheduler.
+    Queues evaluation of pending live signals (also runs daily after the NSE close on the worker).
+    Idempotent: resolved outcomes are never rewritten.
     """
-    return evaluate_pending_signals()
+    return await enqueue("evaluate_outcomes")

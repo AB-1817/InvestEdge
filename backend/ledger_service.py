@@ -1,9 +1,9 @@
 import hashlib
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 
 from models_ledger import SignalRecordSchema
-from storage import SignalLedgerRepository
+from db.ledger_repo import SignalLedgerRepository, normalize_bias
 
 
 def create_deterministic_signal_id(symbol: str, signal_type: str, strategy_name: str, date_str: str) -> str:
@@ -16,14 +16,13 @@ def create_deterministic_signal_id(symbol: str, signal_type: str, strategy_name:
     return f"sig_{clean_sym}_{clean_type}_{date_str}_{digest}"
 
 
-def record_investedge_signal(
+async def record_investedge_signal(
     symbol: str,
     signal_type: str,
     strategy_name: str,
     signal_direction: str,
     signal_price: float,
     market_regime: str = "Sideways Chop",
-    confidence: Optional[float] = None,
     snapshot: Optional[Dict[str, Any]] = None,
     signal_timestamp: Optional[str] = None
 ) -> Optional[str]:
@@ -35,7 +34,7 @@ def record_investedge_signal(
     if not symbol or signal_price <= 0:
         return None
 
-    now_dt = datetime.now()
+    now_dt = datetime.now(timezone.utc)
     ts_str = signal_timestamp or now_dt.isoformat()
     date_str = ts_str[:10]
 
@@ -46,15 +45,14 @@ def record_investedge_signal(
         symbol=symbol.upper(),
         signal_type=signal_type,
         strategy_name=strategy_name,
-        signal_direction=signal_direction.upper(),
+        signal_direction=normalize_bias(signal_direction),
         signal_timestamp=ts_str,
         signal_price=round(signal_price, 2),
         market_regime=market_regime,
-        confidence=round(confidence, 1) if confidence is not None else None,
         source_data_snapshot=snapshot or {},
         engine_version="v1.0.0-investedge",
         created_at=ts_str
     )
 
-    saved = SignalLedgerRepository.save_signal(record)
+    saved = await SignalLedgerRepository.save_signal(record)
     return sig_id if saved else None

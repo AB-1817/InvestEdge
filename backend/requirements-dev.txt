@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8.0
+pytest-asyncio
+pgserver>=0.1.4   # embedded Postgres 16 + pgvector for tests; no Docker needed

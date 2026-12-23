@@ -138,3 +138,49 @@ def _init(self, *a, **kw):
 
 
 _TC.__init__ = _init
+
+
+# ── Database: real Postgres 16 + pgvector (embedded via pgserver, or TEST_DATABASE_URL), migrated with Alembic ──
+import subprocess
+import sys
+import tempfile
+
+import db.session as _dbsession
+
+
+@pytest.fixture(scope="session")
+def pg_url():
+    import os as _os
+    url = _os.environ.get("TEST_DATABASE_URL")
+    server = None
+    if not url:
+        import pgserver
+        server = pgserver.get_server(tempfile.mkdtemp(prefix="investedge_pg_"), cleanup_mode="stop")
+        url = server.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
+    r = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=_os.path.join(root_dir, "backend"),
+                       env={**_os.environ, "DATABASE_URL": url}, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    yield url
+    if server is not None:
+        try:
+            server.cleanup()
+        except Exception:
+            pass
+
+
+TRUNCATE = "TRUNCATE signals, signal_outcomes, conversations, messages, llm_metrics, rag_chunks RESTART IDENTITY CASCADE"
+
+
+@pytest.fixture(autouse=True)
+def _database(pg_url, monkeypatch):
+    from sqlalchemy import create_engine, text
+
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    reset_settings_cache()
+    _dbsession.set_database_url(None)
+    eng = create_engine(_dbsession.sync_database_url())
+    with eng.begin() as c:
+        c.execute(text(TRUNCATE))
+    eng.dispose()
+    yield
+    _dbsession._engine, _dbsession._sessionmaker = None, None   # NullPool in tests: nothing left open

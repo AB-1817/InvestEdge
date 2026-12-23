@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from auth import AuthUser, current_user
 from config import get_settings
+from db.conversation_repo import ConversationRepository
 from llm_budget import get_budget
 from tool_args import ChartArgs, FundamentalArgs, PortfolioArgs
 
@@ -120,39 +121,6 @@ class ChatRequest(BaseModel):
     conversation_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
-class ConversationStore:
-    def __init__(self, max_items: int = MAX_CONVERSATIONS, ttl: float = CONVERSATION_TTL_SECONDS):
-        self._items: "OrderedDict[str, Tuple[float, List[Dict[str, str]], str]]" = OrderedDict()
-        self._max = max_items
-        self._ttl = ttl
-
-    def _evict(self) -> None:
-        now = time.time()
-        for k in [k for k, (ts, _, _o) in self._items.items() if now - ts > self._ttl]:
-            del self._items[k]
-        while len(self._items) > self._max:
-            self._items.popitem(last=False)
-
-    def get(self, cid: str, owner: str) -> Optional[List[Dict[str, str]]]:
-        """History for this owner; [] if new; None if the id belongs to someone else."""
-        self._evict()
-        entry = self._items.get(cid)
-        if entry is None:
-            return []
-        return list(entry[1]) if entry[2] == owner else None
-
-    def put(self, cid: str, history: List[Dict[str, str]], owner: str) -> None:
-        self._items[cid] = (time.time(), history[-MAX_HISTORY_MESSAGES:], owner)
-        self._items.move_to_end(cid)
-        self._evict()
-
-    def clear(self) -> None:
-        self._items.clear()
-
-
-conversations = ConversationStore()
-
-
 def get_server_groq_key() -> str:
     keys = get_settings().groq_keys
     if not keys:
@@ -194,19 +162,19 @@ async def _call_groq(messages: List[Dict[str, Any]], trace_id: str) -> Dict[str,
             msg = f"status {res.status_code}"
         for k in settings.groq_keys:
             msg = msg.replace(k, "[redacted]")
-        _record(trace_id, settings.chat_model, 0, 0, latency_ms, "error", msg)
+        await _record(trace_id, settings.chat_model, 0, 0, latency_ms, "error", msg)
         raise HTTPException(status_code=502, detail=f"LLM Service Error: {msg}")
 
     data = res.json()
     usage = data.get("usage", {})
-    _record(trace_id, settings.chat_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), latency_ms, "success")
+    await _record(trace_id, settings.chat_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), latency_ms, "success")
     return data
 
 
-def _record(trace_id, model, prompt_tokens, completion_tokens, latency_ms, status, error=None) -> None:
+async def _record(trace_id, model, prompt_tokens, completion_tokens, latency_ms, status, error=None) -> None:
     try:
         from observability.metrics import record_llm_call
-        record_llm_call(
+        await record_llm_call(
             trace_id=trace_id, provider="groq", model=model, prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens, latency_ms=latency_ms, status=status,
             error_message=error, endpoint="/api/chat",
@@ -259,7 +227,7 @@ async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(curr
     get_server_groq_key()
     cid = req.conversation_id or uuid.uuid4().hex
     trace_id = f"trace_{uuid.uuid4().hex[:16]}"
-    history = conversations.get(cid, user.id)
+    history = await ConversationRepository.get(cid, user.id)
     if history is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     tokens_used = 0
@@ -294,8 +262,9 @@ async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(curr
     if not reply:
         raise HTTPException(status_code=502, detail="LLM returned an empty response.")
 
-    history.append({"role": "assistant", "content": reply})
-    conversations.put(cid, history, user.id)
+    if not await ConversationRepository.append(cid, user.id, [{"role": "user", "content": req.message},
+                                                                {"role": "assistant", "content": reply}]):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
     charged = request.scope.get("state", {}).get("llm_charged")
     if charged is not None and tokens_used:
         get_budget().settle(user.id, charged, tokens_used)

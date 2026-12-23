@@ -10,12 +10,12 @@ b) Structured: Per-symbol fundamental reports and quarterly results rendered int
 import os
 import uuid
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 from fastapi import HTTPException
 from .embeddings import get_embedding_provider, BaseEmbeddingProvider
-from .store import ChromaVectorStore, Document, BaseVectorStore
+from .store import PgVectorStore, Document, BaseVectorStore
 
 logger = logging.getLogger("investedge.rag.ingest")
 
@@ -64,8 +64,15 @@ class IngestionEngine:
         store: Optional[BaseVectorStore] = None,
         embedding_provider: Optional[BaseEmbeddingProvider] = None
     ):
-        self.store = store or ChromaVectorStore()
+        self._store = store
         self.embedder = embedding_provider or get_embedding_provider()
+
+    @property
+    def store(self) -> BaseVectorStore:
+        """Created on first use so importing the app never needs a database."""
+        if self._store is None:
+            self._store = PgVectorStore()
+        return self._store
 
     def ingest_unstructured_news(self, articles: List[Dict[str, Any]]) -> int:
         """
@@ -73,7 +80,7 @@ class IngestionEngine:
         Metadata: symbol, source, published_at, doc_type, url, chunk_id.
         """
         docs: List[Document] = []
-        now_str = datetime.now().isoformat()
+        now_str = datetime.now(timezone.utc).isoformat()
 
         for a in articles:
             title = a.get("title", "").strip()
@@ -115,7 +122,7 @@ class IngestionEngine:
         Ingests unstructured Opportunity Radar signals (filings, bulk deals, insider trades, regulatory items).
         """
         docs: List[Document] = []
-        now_str = datetime.now().isoformat()
+        now_str = datetime.now(timezone.utc).isoformat()
 
         for opp in radar_opportunities:
             symbol = opp.get("symbol", "").upper().replace(".NS", "").replace(".BO", "")
@@ -208,7 +215,7 @@ class IngestionEngine:
             metadata={
                 "symbol": clean_sym,
                 "source": f"{provider} fundamentals",
-                "published_at": datetime.now().isoformat(),
+                "published_at": datetime.now(timezone.utc).isoformat(),
                 "doc_type": "fundamentals",
                 "url": "",
                 "title": f"{clean_sym} Fundamental Metrics",
@@ -250,7 +257,7 @@ class IngestionEngine:
             return 0
 
         docs = []
-        now_str = datetime.now().isoformat()
+        now_str = datetime.now(timezone.utc).isoformat()
         for i, text in enumerate(reports):
             chunk_id = f"quarterly_{clean_sym}_{uuid.uuid4().hex[:8]}_{i}"
             docs.append(Document(
@@ -302,5 +309,5 @@ def run_full_ingestion(symbols: Optional[List[str]] = None) -> Dict[str, Any]:
         "quarterly_reports_ingested": total_quarterly,
         "news_chunks_ingested": total_news,
         "total_store_count": engine.store.count(),
-        "timestamp": datetime.now().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }

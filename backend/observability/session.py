@@ -7,7 +7,7 @@ Maintains per-session conversation history with strict boundaries:
 - Rolling window truncation and context condensation to prevent unbounded context growth.
 """
 from typing import Dict, List, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 
 
@@ -21,7 +21,7 @@ def estimate_tokens(text: str) -> int:
 class SessionMessage(BaseModel):
     role: str = Field(..., description="'user', 'assistant', or 'system'")
     content: str
-    timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     estimated_tokens: int = 0
 
     def model_post_init(self, __context: Any) -> None:
@@ -44,12 +44,12 @@ class ConversationSession:
         self.system_prompt = system_prompt
         self.messages: List[SessionMessage] = []
         self.context_summary: Optional[str] = None
-        self.updated_at = datetime.utcnow().isoformat()
+        self.updated_at = datetime.now(timezone.utc).isoformat()
 
     def add_message(self, role: str, content: str) -> SessionMessage:
         msg = SessionMessage(role=role, content=content)
         self.messages.append(msg)
-        self.updated_at = datetime.utcnow().isoformat()
+        self.updated_at = datetime.now(timezone.utc).isoformat()
         self._enforce_bounds()
         return msg
 
@@ -108,7 +108,7 @@ class ConversationSession:
     def clear(self):
         self.messages.clear()
         self.context_summary = None
-        self.updated_at = datetime.utcnow().isoformat()
+        self.updated_at = datetime.now(timezone.utc).isoformat()
 
 
 class SessionStateManager:

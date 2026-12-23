@@ -30,6 +30,22 @@ from backend.observability.tracer import get_tracer, NullTrace
 
 from testing_auth import make_token  # noqa: E402
 
+import asyncio as _asyncio
+from observability import metrics as _metrics
+
+
+def record_llm_call(*a, **k):
+    return _asyncio.run(_metrics.record_llm_call(*a, **k))
+
+
+def get_metrics_summary(*a, **k):
+    return _asyncio.run(_metrics.get_metrics_summary(*a, **k))
+
+
+def get_recent_calls(*a, **k):
+    return _asyncio.run(_metrics.get_recent_calls(*a, **k))
+
+
 client = TestClient(app)
 ADMIN = {"Authorization": "Bearer " + make_token(admin=True, exp_in=6 * 3600)}
 

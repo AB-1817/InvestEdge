@@ -22,11 +22,10 @@ class SignalRecordSchema(BaseModel):
     symbol: str
     signal_type: str
     strategy_name: str
-    signal_direction: str = Field(default="BUY", description="BUY or SELL")
+    signal_direction: str = Field(default="bullish", description="bullish or bearish bias (not a recommendation)")
     signal_timestamp: str
     signal_price: float
     market_regime: str
-    confidence: Optional[float] = None
     source_data_snapshot: Dict[str, Any] = Field(default_factory=dict)
     engine_version: str = "v1.0.0-investedge"
     created_at: str

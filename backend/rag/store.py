@@ -1,14 +1,21 @@
 """
-Vector Store Interface & Chroma Implementation for InvestEdge RAG.
+Vector store interface and the pgvector implementation for InvestEdge RAG.
 
-Abstracts storage, indexing, and similarity search so pgvector or Vertex Vector Search
-can be swapped in seamlessly.
+RAG runs in worker threads (sync callers), so this store uses a synchronous SQLAlchemy engine on the same
+DATABASE_URL as the async app engine.
 """
-import os
+import json
 import logging
+from datetime import datetime
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
+
+from db.models import EMBED_DIM
+from db.session import is_postgres, sync_database_url
 
 logger = logging.getLogger("investedge.rag.store")
 
@@ -57,158 +64,113 @@ class BaseVectorStore(ABC):
         pass
 
 
-class ChromaVectorStore(BaseVectorStore):
-    """
-    Chroma vector store implementation using persistent local client or Chroma server.
-    """
+COLUMN_FIELDS = ("symbol", "doc_type", "source", "title", "url", "published_at")
 
-    def __init__(
-        self,
-        collection_name: str = "investedge_knowledge",
-        persist_directory: Optional[str] = None
-    ):
-        self.collection_name = collection_name
-        base_dir = os.path.dirname(os.path.dirname(__file__))
-        default_dir = os.path.join(base_dir, "data", "chroma_db")
-        self.persist_directory = persist_directory or os.getenv("CHROMA_PERSIST_DIR", default_dir)
 
-        os.makedirs(self.persist_directory, exist_ok=True)
-        self._client = None
-        self._collection = None
-        self._init_collection()
+class VectorStoreUnavailable(HTTPException):
+    def __init__(self, reason: str):
+        super().__init__(503, f"Vector search unavailable: {reason}")
 
-    def _init_collection(self):
-        try:
-            import chromadb
-            from chromadb.config import Settings
 
-            # Support remote Chroma service if CHROMA_HOST is set
-            chroma_host = os.getenv("CHROMA_HOST")
-            if chroma_host:
-                port = int(os.getenv("CHROMA_PORT", "8000"))
-                self._client = chromadb.HttpClient(host=chroma_host, port=port)
-                logger.info(f"Connected to remote Chroma at {chroma_host}:{port}")
-            else:
-                self._client = chromadb.PersistentClient(
-                    path=self.persist_directory,
-                    settings=Settings(anonymized_telemetry=False)
-                )
+def _vec(v: List[float]) -> str:
+    return "[" + ",".join(f"{float(x):.7g}" for x in v) + "]"
 
-            self._collection = self._client.get_or_create_collection(
-                name=self.collection_name,
-                metadata={"hnsw:space": "cosine"}
-            )
-            logger.info(f"Initialized Chroma collection '{self.collection_name}' at {self.persist_directory}")
-        except Exception as e:
-            logger.error(f"Failed to initialize Chroma collection: {e}")
-            self._client = None
-            self._collection = None
+
+def _parse_ts(v: Any) -> Optional[datetime]:
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(str(v))
+    except ValueError:
+        return None
+
+
+class PgVectorStore(BaseVectorStore):
+    """Cosine-distance search over public.rag_chunks (pgvector, HNSW index created by the migration)."""
+
+    def __init__(self, engine=None):
+        if engine is None:
+            if not is_postgres():
+                raise VectorStoreUnavailable("RAG needs Postgres with pgvector; set DATABASE_URL")
+            engine = create_engine(sync_database_url(), pool_pre_ping=True)
+        self._engine = engine
+
+    def _guard(self, e: DBAPIError):
+        logger.error("pgvector error: %s", e.orig)
+        raise VectorStoreUnavailable("database error (is the schema migrated and pgvector installed?)") from e
 
     def add_documents(self, documents: List[Document], embeddings: List[List[float]]) -> List[str]:
         if not documents:
             return []
-        if self._collection is None:
-            self._init_collection()
-            if self._collection is None:
-                logger.error("Chroma collection is unavailable; cannot add documents.")
-                return []
-
-        ids = [doc.id for doc in documents]
-        texts = [doc.text for doc in documents]
-        # Clean metadata values to primitive types for Chroma compatibility
-        metadatas = []
-        for doc in documents:
-            clean_meta = {}
-            for k, v in doc.metadata.items():
-                if v is None:
-                    clean_meta[k] = ""
-                elif isinstance(v, (str, int, float, bool)):
-                    clean_meta[k] = v
-                else:
-                    clean_meta[k] = str(v)
-            metadatas.append(clean_meta)
-
+        if len(documents) != len(embeddings):
+            raise ValueError("documents and embeddings differ in length")
+        for e in embeddings:
+            if len(e) != EMBED_DIM:
+                raise ValueError(f"embedding has {len(e)} dimensions; the store is fixed at {EMBED_DIM}")
+        rows = []
+        for d, e in zip(documents, embeddings):
+            m = dict(d.metadata)
+            extra = {k: v for k, v in m.items() if k not in COLUMN_FIELDS and v is not None}
+            rows.append({"id": d.id, "symbol": m.get("symbol"), "doc_type": m.get("doc_type"), "source": m.get("source"),
+                         "title": m.get("title"), "url": m.get("url") or None, "published_at": _parse_ts(m.get("published_at")),
+                         "text": d.text, "extra": json.dumps(extra, default=str), "emb": _vec(e)})
         try:
-            self._collection.upsert(
-                ids=ids,
-                embeddings=embeddings,
-                documents=texts,
-                metadatas=metadatas
-            )
-            return ids
-        except Exception as e:
-            logger.error(f"Error upserting documents into Chroma: {e}")
-            return []
+            with self._engine.begin() as c:
+                c.execute(text("""
+                    INSERT INTO rag_chunks (id, symbol, doc_type, source, title, url, published_at, text, extra, embedding)
+                    VALUES (:id, :symbol, :doc_type, :source, :title, :url, :published_at, :text,
+                            CAST(:extra AS jsonb), CAST(:emb AS vector))
+                    ON CONFLICT (id) DO UPDATE SET symbol = EXCLUDED.symbol, doc_type = EXCLUDED.doc_type,
+                        source = EXCLUDED.source, title = EXCLUDED.title, url = EXCLUDED.url,
+                        published_at = EXCLUDED.published_at, text = EXCLUDED.text, extra = EXCLUDED.extra,
+                        embedding = EXCLUDED.embedding"""), rows)
+        except DBAPIError as e:
+            self._guard(e)
+        return [d.id for d in documents]
 
-    def similarity_search(
-        self,
-        query_embedding: List[float],
-        k: int = 5,
-        filters: Optional[Dict[str, Any]] = None
-    ) -> List[SearchResult]:
-        if self._collection is None:
-            self._init_collection()
-            if self._collection is None:
-                return []
-
-        where_filter = None
-        if filters:
-            # Build Chroma filter
-            clean_filters = {k: v for k, v in filters.items() if v is not None}
-            if len(clean_filters) == 1:
-                key, val = next(iter(clean_filters.items()))
-                where_filter = {key: {"$eq": val}}
-            elif len(clean_filters) > 1:
-                where_filter = {"$and": [{k: {"$eq": v}} for k, v in clean_filters.items()]}
-
+    def similarity_search(self, query_embedding: List[float], k: int = 5,
+                          filters: Optional[Dict[str, Any]] = None) -> List[SearchResult]:
+        if len(query_embedding) != EMBED_DIM:
+            raise ValueError(f"query embedding has {len(query_embedding)} dimensions; expected {EMBED_DIM}")
+        where, params = [], {"q": _vec(query_embedding), "k": int(k)}
+        for i, (key, val) in enumerate((filters or {}).items()):
+            if val is None:
+                continue
+            if key in COLUMN_FIELDS and key != "published_at":
+                where.append(f"{key} = :f{i}")
+            else:
+                where.append(f"extra ->> :k{i} = :f{i}")
+                params[f"k{i}"] = key
+            params[f"f{i}"] = str(val)
+        sql = ("SELECT id, text, symbol, doc_type, source, title, url, published_at, extra, "
+               "1 - (embedding <=> CAST(:q AS vector)) AS score FROM rag_chunks "
+               + ("WHERE " + " AND ".join(where) + " " if where else "")
+               + "ORDER BY embedding <=> CAST(:q AS vector) LIMIT :k")
         try:
-            res = self._collection.query(
-                query_embeddings=[query_embedding],
-                n_results=k,
-                where=where_filter,
-                include=["documents", "metadatas", "distances"]
-            )
-
-            results: List[SearchResult] = []
-            if not res or not res["ids"] or not res["ids"][0]:
-                return results
-
-            ids = res["ids"][0]
-            docs = res["documents"][0] if res.get("documents") else [""] * len(ids)
-            metas = res["metadatas"][0] if res.get("metadatas") else [{}] * len(ids)
-            distances = res["distances"][0] if res.get("distances") else [0.0] * len(ids)
-
-            for doc_id, text, meta, dist in zip(ids, docs, metas, distances):
-                # Cosine distance to similarity: similarity = 1 - distance
-                similarity = round(max(0.0, 1.0 - dist), 4)
-                results.append(SearchResult(
-                    id=doc_id,
-                    text=text,
-                    metadata=meta,
-                    score=similarity
-                ))
-
-            # Sort descending by score
-            results.sort(key=lambda x: x.score, reverse=True)
-            return results
-        except Exception as e:
-            logger.error(f"Error during Chroma similarity search: {e}")
-            return []
+            with self._engine.connect() as c:
+                rows = c.execute(text(sql), params).mappings().all()
+        except DBAPIError as e:
+            self._guard(e)
+        out = []
+        for r in rows:
+            meta = {k: r[k] for k in COLUMN_FIELDS if r[k] is not None}
+            if meta.get("published_at"):
+                meta["published_at"] = meta["published_at"].isoformat()
+            meta.update(r["extra"] or {})
+            meta["chunk_id"] = r["id"]
+            out.append(SearchResult(id=r["id"], text=r["text"], metadata=meta, score=round(float(r["score"]), 4)))
+        return out
 
     def count(self) -> int:
-        if self._collection is None:
-            self._init_collection()
-            if self._collection is None:
-                return 0
         try:
-            return self._collection.count()
-        except Exception:
-            return 0
+            with self._engine.connect() as c:
+                return int(c.execute(text("SELECT count(*) FROM rag_chunks")).scalar_one())
+        except DBAPIError as e:
+            self._guard(e)
 
     def clear(self) -> None:
-        if self._client and self.collection_name:
-            try:
-                self._client.delete_collection(self.collection_name)
-                self._init_collection()
-            except Exception as e:
-                logger.warning(f"Error clearing collection: {e}")
+        try:
+            with self._engine.begin() as c:
+                c.execute(text("DELETE FROM rag_chunks"))
+        except DBAPIError as e:
+            self._guard(e)

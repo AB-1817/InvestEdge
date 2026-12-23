@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5, alias="TRUSTED_PROXY_HOPS")
     max_body_bytes: int = Field(default=1_048_576, alias="MAX_BODY_BYTES")
 
+    # Database. Production: Postgres 15+ with pgvector, e.g. postgresql+asyncpg://user:pw@host/db
+    database_url: Optional[str] = Field(default=None, alias="DATABASE_URL")
+
     # Auth (Supabase) and per-user features
     supabase_url: Optional[str] = Field(default=None, alias="SUPABASE_URL")
     supabase_anon_key: Optional[str] = Field(default=None, alias="SUPABASE_ANON_KEY")
@@ -79,6 +82,8 @@ def validate_for_startup(settings: Optional[Settings] = None) -> None:
             missing.append("CORS_ORIGINS")
         if not s.redis_url:
             missing.append("REDIS_URL")
+        if not (s.database_url or "").startswith("postgres"):
+            missing.append("DATABASE_URL (must be postgresql://...)")
         for name, val in (("SUPABASE_URL", s.supabase_url), ("SUPABASE_ANON_KEY", s.supabase_anon_key),
                           ("BROKER_TOKEN_KEY", s.broker_token_key)):
             if not val:
@@ -98,6 +103,9 @@ def validate_for_startup(settings: Optional[Settings] = None) -> None:
                            "not licensed for redistribution).")
         else:
             logger.warning("No market-data provider configured and ALLOW_YFINANCE=false: market data will be unavailable.")
+    if not s.database_url:
+        logger.warning("DATABASE_URL is not set: using a local SQLite file (development only). "
+                       "RAG/pgvector features need Postgres and will answer 503.")
     if not s.supabase_url:
         logger.warning("SUPABASE_URL is not set: every protected endpoint will answer 503 (authentication unavailable).")
     if not s.broker_token_key:

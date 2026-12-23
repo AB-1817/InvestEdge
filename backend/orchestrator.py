@@ -342,7 +342,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
         "agent_insights": agent_insights,
         "synthesized_advice": ai_advice,
         "ai_advice": ai_advice,  # backwards compatibility
-        "generated_at": datetime.now().isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 

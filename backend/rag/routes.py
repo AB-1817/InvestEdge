@@ -10,7 +10,7 @@ from auth import AuthUser, admin_user
 from symbols import Symbol
 
 from .retriever import Retriever, Citation
-from .ingest import run_full_ingestion
+from jobs import enqueue
 
 logger = logging.getLogger("investedge.rag.routes")
 router = APIRouter(prefix="/api/v2/rag", tags=["Vector RAG v2"])
@@ -66,13 +66,12 @@ async def ingest_documents_endpoint(
     admin: AuthUser = Depends(admin_user)
 ):
     """
-    Ingestion endpoint for populating the Chroma vector store.
+    Ingestion endpoint for populating the pgvector store (runs on the worker).
     Admin only (Supabase app_metadata.role == "admin").
     """
     symbols = req.symbols if req else None
     try:
-        summary = run_full_ingestion(symbols=symbols)
-        return summary
+        return await enqueue("ingest_rag", symbols)
     except Exception as e:
         logger.error(f"Error running document ingestion: {e}")
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")

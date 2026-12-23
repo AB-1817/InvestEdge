@@ -69,15 +69,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt
-          pip install pytest pytest-asyncio httpx
+          pip install -r backend/requirements-dev.txt httpx
 
-      - name: Run Pytest
+      - name: Run Pytest (embedded Postgres 16 + pgvector via pgserver; migrations applied by the fixtures)
         env:
           GROQ_API_KEY: "mock_test_key"
-          INVESTEDGE_DB_PATH: "data/ci_investedge.db"
         run: |
-          mkdir -p data
           python -m pytest backend/tests backend/backtesting/tests -v --tb=short
 
   eval-gate:

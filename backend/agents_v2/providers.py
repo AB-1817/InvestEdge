@@ -242,7 +242,7 @@ async def call_agent_llm(
 
     try:
         from observability.metrics import record_llm_call
-        record_llm_call(
+        await record_llm_call(
             trace_id="trace_agent_mock",
             provider=resp.provider,
             model=resp.model,

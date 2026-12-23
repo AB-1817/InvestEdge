@@ -8,7 +8,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from pydantic import BaseModel, Field
 
 from .embeddings import get_embedding_provider, BaseEmbeddingProvider
-from .store import ChromaVectorStore, SearchResult, BaseVectorStore
+from .store import PgVectorStore, SearchResult, BaseVectorStore
 
 logger = logging.getLogger("investedge.rag.retriever")
 
@@ -93,8 +93,15 @@ class Retriever:
         store: Optional[BaseVectorStore] = None,
         embedding_provider: Optional[BaseEmbeddingProvider] = None
     ):
-        self.store = store or ChromaVectorStore()
+        self._store = store
         self.embedder = embedding_provider or get_embedding_provider()
+
+    @property
+    def store(self) -> BaseVectorStore:
+        """Created on first use so importing the app never needs a database."""
+        if self._store is None:
+            self._store = PgVectorStore()
+        return self._store
 
     def retrieve(
         self,

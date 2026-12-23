@@ -308,3 +308,35 @@ def test_event_study_refuses_to_invent_earnings_dates():
     set_market_data(MarketDataService([Scripted("a", None)], MemoryCache()))
     res = get_earnings_event_study("TCS")
     assert res.total_events == 0 and "UNAVAILABLE" in res.classification
+
+
+def test_earnings_predictor_runs_end_to_end(monkeypatch):
+    import main
+
+    async def no_llm(*a, **k):
+        return ""
+
+    monkeypatch.setattr(main, "_groq_chat", no_llm)
+    monkeypatch.setattr(main, "_fetch_single_news", lambda sym, n=6: [])
+    r = client.get("/api/earnings/predict/TCS")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert 0 <= body["setup_score"] <= 100 and body["as_of"] and body["source"].startswith("test-fixture")
+    assert body["ai_analysis"] is None and body["headlines"] == []
+
+
+@pytest.mark.parametrize("method,path,body", [
+    ("get", "/api/market/regime", None),
+    ("post", "/api/opportunity", {"symbol": "TCS"}),
+    ("post", "/api/portfolio", {"holdings": [{"symbol": "TCS", "qty": 5, "avg_cost": 90.0}]}),
+    ("get", "/api/earnings/event-study/TCS", None),
+])
+def test_data_backed_routes_smoke(monkeypatch, method, path, body):
+    import main
+
+    async def no_llm(*a, **k):
+        return ""
+
+    monkeypatch.setattr(main, "_groq_chat", no_llm)
+    r = client.get(path) if method == "get" else client.post(path, json=body)
+    assert r.status_code == 200, f"{path}: {r.status_code} {r.text[:300]}"
