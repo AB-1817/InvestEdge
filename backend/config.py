@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     angel_totp_secret: Optional[str] = Field(default=None, alias="ANGEL_TOTP_SECRET")
     # Dev-only escape hatch. Ignored (and refused) when ENVIRONMENT=production.
     allow_yfinance: bool = Field(default=True, alias="ALLOW_YFINANCE")
+    # Market headlines from publisher RSS feeds (news_feeds.py). Terms not yet reviewed; set false to disable.
+    publisher_rss_news: bool = Field(default=True, alias="PUBLISHER_RSS_NEWS")
 
     @property
     def is_production(self) -> bool:

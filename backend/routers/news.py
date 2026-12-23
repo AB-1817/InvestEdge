@@ -1,13 +1,17 @@
 import asyncio
 import logging
 import os
+import re
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 import common
-from common import _fetch_news_titles, _fetch_single_news, _now_iso, get_cached, nse, set_cached, unavailable
+import news_feeds
+from common import _fetch_single_news, _now_iso, get_cached, nse, set_cached, unavailable
+from config import get_settings
+from data.instruments import master
 from symbols import Symbol, validate_symbol
 
 logger = logging.getLogger("investedge")
@@ -15,36 +19,64 @@ router = APIRouter()
 
 # ─── 8. Live News Feed & AI Intelligence Stream ──────────────────────────────
 
+STOP_WORDS = {"what", "with", "from", "that", "this", "about", "news", "latest", "today", "market", "markets",
+              "stock", "stocks", "share", "shares", "india", "indian", "will", "have", "been", "were", "they"}
+
+
+def _query_terms(query: str, symbol: Optional[str]) -> List[str]:
+    if symbol:
+        rec = master._by_symbol.get(symbol) or {}
+        name = re.sub(r"\b(limited|ltd\.?)$", "", (rec.get("name") or "").strip(), flags=re.I).strip()
+        return [t for t in (symbol, name) if t]
+    return [w for w in re.findall(r"[A-Za-z][A-Za-z&.-]{2,}", query) if w.lower() not in STOP_WORDS]
+
+
+async def _publisher_headlines() -> List[dict]:
+    if not get_settings().publisher_rss_news:
+        return []
+    cached = get_cached("publisher_headlines")
+    if cached is not None:
+        return cached
+    data = await news_feeds.load_headlines()
+    if data["items"]:
+        set_cached("publisher_headlines", data["items"], ttl_seconds=300)
+    return data["items"]
+
+
 async def fetch_news_feed(query: str = "", symbol: Optional[str] = None, max_articles: int = 8) -> List[dict]:
+    """Newest first. Market-wide: publisher feeds. For a symbol or query: matching publisher headlines plus
+    Yahoo's per-ticker items (development only); with no match, an empty list rather than unrelated stories."""
     cache_key = f"news_feed_{query}_{symbol}"
     cached = get_cached(cache_key)
     if cached:
-        return cached
+        return cached[:max_articles]
 
-    symbols = []
-    if symbol:
-        symbols.append(nse(symbol))
-    elif query:
-        q_upper = query.upper()
-        for s in ["RELIANCE", "TCS", "HDFCBANK", "INFY", "TATAMOTORS", "SBIN"]:
-            if s in q_upper:
-                symbols.append(nse(s))
-        if not symbols:
-            symbols = ["^NSEI", "RELIANCE.NS", "HDFCBANK.NS", "TCS.NS"]
+    headlines = await _publisher_headlines()
+    terms = _query_terms(query, symbol)
+    if not (symbol or query) or not terms:
+        articles = list(headlines)
     else:
-        symbols = ["HDFCBANK.NS", "RELIANCE.NS", "TCS.NS", "TATAMOTORS.NS"]
+        articles = [a for a in headlines if news_feeds.matches(a["title"], terms)]
 
-    sem = asyncio.Semaphore(5)
-    async def _fetch_sym(sym: str):
-        async with sem:
-            return await asyncio.to_thread(_fetch_single_news, sym, 3)
+    tickers: List[str] = []
+    if symbol:
+        tickers = [nse(symbol)]
+    elif query:
+        tickers = [nse(s) for s in ["RELIANCE", "TCS", "HDFCBANK", "INFY", "SBIN"] if s in query.upper()]
+    elif not articles:
+        tickers = ["^NSEI", "HDFCBANK.NS", "RELIANCE.NS", "TCS.NS"]
+    if tickers:
+        yahoo = await asyncio.gather(*[asyncio.to_thread(_fetch_single_news, t, 6) for t in tickers])
+        articles = news_feeds.merge(articles + [a for sub in yahoo for a in sub])
 
-    results = await asyncio.gather(*[_fetch_sym(sym) for sym in symbols])
-    all_articles = [a for sub in results for a in sub]
+    if articles:
+        set_cached(cache_key, articles, ttl_seconds=300)
+    return articles[:max_articles]
 
-    if all_articles:
-        set_cached(cache_key, all_articles, ttl_seconds=300)
-    return all_articles[:max_articles]
+
+def _feed_source(articles: List[dict]) -> str:
+    pubs = sorted({a.get("publisher") or a.get("source") or "" for a in articles} - {""})
+    return "Headlines from " + ", ".join(pubs) if pubs else news_feeds.SOURCE
 
 @router.get("/api/news")
 async def get_news(query: str = Query(default="", max_length=200), symbol: Optional[str] = Query(default=None)):
@@ -52,13 +84,13 @@ async def get_news(query: str = Query(default="", max_length=200), symbol: Optio
         symbol = validate_symbol(symbol)
     articles = await fetch_news_feed(query, symbol, 8)
     if not articles:
-        return {**unavailable("Yahoo Finance News Feed"), "query": query, "symbol": symbol, "total": 0, "articles": []}
+        return {**unavailable(news_feeds.SOURCE), "query": query, "symbol": symbol, "total": 0, "articles": []}
     return {
         "query": query,
         "symbol": symbol,
         "total": len(articles),
         "articles": articles,
-        "source": "Yahoo Finance News Feed",
+        "source": _feed_source(articles),
         "as_of": _now_iso(),
     }
 
@@ -68,10 +100,10 @@ async def intelligence_stream():
     if cached:
         return cached
 
-    headlines = await _fetch_news_titles(["^NSEI", "HDFCBANK.NS", "RELIANCE.NS", "TCS.NS"], 2)
-    titles = [h["title"] for h in headlines[:4]]
+    headlines = await fetch_news_feed("", None, 8)
+    titles = [h["title"] for h in headlines[:6]]
     if not titles:
-        raise HTTPException(503, detail=unavailable("Yahoo Finance News Feed", "no headlines retrieved"))
+        raise HTTPException(503, detail=unavailable(news_feeds.SOURCE, "no headlines retrieved"))
 
     prompt = (
         "Here are the latest headlines from Indian financial markets:\n"
@@ -82,7 +114,7 @@ async def intelligence_stream():
     if not stream_text:
         raise HTTPException(503, detail=unavailable("LLM", "summary generation failed"))
 
-    data = {"text": stream_text, "headlines": titles, "source": "Yahoo Finance News Feed + LLM summary", "as_of": _now_iso()}
+    data = {"text": stream_text, "headlines": titles, "source": _feed_source(headlines[:6]) + " + LLM summary", "as_of": _now_iso()}
     set_cached("intelligence_stream", data, ttl_seconds=300)
     return data
 
@@ -117,7 +149,7 @@ async def synthesize_news(req: SynthesisReq):
     articles = await fetch_news_feed(req.query, req.symbol, 6)
     titles = [a["title"] for a in articles]
     if not titles:
-        raise HTTPException(503, detail=unavailable("Yahoo Finance News Feed", "no headlines retrieved"))
+        raise HTTPException(503, detail=unavailable(news_feeds.SOURCE, "no headlines retrieved"))
 
     prompt = (
         f"Summarize the latest news for: '{req.query or req.symbol or 'Indian Equity Markets'}'.\n"
@@ -134,6 +166,6 @@ async def synthesize_news(req: SynthesisReq):
         "article_count": len(articles),
         "summary": summary,
         "articles": articles,
-        "source": "Yahoo Finance News Feed + LLM summary",
+        "source": _feed_source(articles) + " + LLM summary",
         "as_of": _now_iso(),
     }

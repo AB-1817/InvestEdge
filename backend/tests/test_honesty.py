@@ -27,6 +27,11 @@ def test_indices_unavailable_without_fallback(monkeypatch):
 def test_news_feed_has_no_canned_fallback(monkeypatch):
     common._CACHE.clear()
     monkeypatch.setattr(news, "_fetch_single_news", lambda sym, n=6: [])
+
+    async def no_headlines():
+        return []
+
+    monkeypatch.setattr(news, "_publisher_headlines", no_headlines)
     assert asyncio.run(news.fetch_news_feed("", None, 8)) == []
 
 

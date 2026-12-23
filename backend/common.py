@@ -131,6 +131,7 @@ def _fetch_single_news(sym: str, max_per: int = 6) -> List[dict]:
                     "publisher": publisher or "Financial News",
                     "symbol": sym.replace(".NS", "").replace(".BO", "").replace("^NSEI", "NIFTY 50"),
                     "time": content.get("pubDate") or content.get("displayTime"),
+                    "link": ((content.get("canonicalUrl") or {}).get("url") or None),
                     "source": "Yahoo Finance",
                 })
     except Exception as exc:

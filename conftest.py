@@ -101,6 +101,17 @@ def _block_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
 
+    # asyncio on Windows connects through the proactor, not socket.connect, so also refuse name lookups.
+    real_getaddrinfo = socket.getaddrinfo
+
+    def guarded_lookup(host, *args, **kwargs):
+        name = host.decode() if isinstance(host, bytes) else host
+        if name not in (None, "127.0.0.1", "localhost", "::1", "testserver"):
+            raise RuntimeError(f"Network access blocked in tests: {name!r}")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_lookup)
+
 
 # ── Auth: tests sign their own Supabase-style JWTs with a throwaway RSA key ──
 from cryptography.fernet import Fernet
