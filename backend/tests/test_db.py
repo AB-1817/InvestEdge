@@ -83,7 +83,7 @@ def test_production_accepts_a_migrated_database(pg_url, monkeypatch):
     reset_settings_cache()
     dbs.set_database_url(None)
     run(ensure_schema(production=True))
-    assert head_revision() == "0001"
+    assert head_revision() == "0002"
 
 
 def test_readyz_reports_database_ok():

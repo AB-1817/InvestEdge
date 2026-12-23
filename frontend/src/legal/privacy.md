@@ -6,7 +6,7 @@
 
 - **Account data.** Your email address and a user ID, handled by our authentication provider (Supabase). Purpose: sign you in.
 - **Chat history.** The messages you send to the assistant and its replies, stored under your user ID. Purpose: keep context across a conversation. We keep at most 20 messages of context per conversation and at most 200 conversations per user; the oldest are deleted first.
-- **Portfolio holdings.** If you enter holdings in the Portfolio tool, they are processed for that request and are not saved to a portfolio table. If you type holdings into chat, they become part of your chat history.
+- **Saved portfolio.** When you save holdings in the Portfolio tool, we store each symbol, quantity and average buy price under your user ID, along with the time you last opened the portfolio page. Purpose: show your portfolio, and the headlines and NSE filings for those stocks, each time you return, and mark what is new since your last visit. Only you can see it. You can delete it at any time with **Delete saved portfolio** on that page. If you type holdings into chat, they become part of your chat history.
 - **Broker connection (optional).** If you connect a broker, we store its access token encrypted. The app has no screen for this yet; connecting and removing a broker is done through the API, and you can ask us to remove it by email. Purpose: fetch your data from that broker.
 - **Usage records.** For each AI call: your user ID, the endpoint, the model, token counts, latency, cost estimate and any error message. These do not contain your message text. Purpose: enforce daily usage budgets and monitor reliability.
 - **Technical data.** Request logs with a request ID. Your IP address is used for rate limiting and held in short-lived counters.
@@ -17,7 +17,7 @@ We do not sell personal data.
 ### 2. Who else receives it
 
 - **Supabase** (authentication, and database hosting if used) processes account data.
-- **Groq** (AI model provider) receives your message and the market context needed to answer it. If the operator has configured a fallback, **Google** (Gemini API) may receive them instead when Groq is unavailable. Do not enter information you would not want sent to an AI provider.
+- **Groq** (AI model provider) receives your message and the market context needed to answer it. Your saved holdings are sent to it only when you ask for AI commentary on the Portfolio page. If the operator has configured a fallback, **Google** (Gemini API) may receive them instead when Groq is unavailable. Do not enter information you would not want sent to an AI provider.
 - **Cloud hosting providers** run the service and store its database.
 - **Error monitoring** (Sentry) and tracing are used only if the operator switches them on. Request bodies, cookies, query strings and user details are removed before an event is sent.
 - **Market-data providers** receive the stock symbols needed to answer a request, not your identity.
@@ -32,11 +32,11 @@ Under the DPDP Act you may ask us to:
 - erase it;
 - respond to a grievance, and nominate another person to exercise your rights if you die or become unable to.
 
-**Current limitation:** there is no self-service button for deleting your account or chat history yet. Email {{CONTACT_EMAIL}} and we will process the request. 
+You can delete your saved portfolio yourself from the Portfolio page. **Current limitation:** there is no self-service button for deleting your account or chat history yet. Email {{CONTACT_EMAIL}} and we will process the request. 
 
 ### 4. Retention
 
-Chat history is kept until you ask us to delete it or it is trimmed by the limits above. Usage records are kept for operating the service. We have not yet set an automatic expiry for usage records; this is a known gap.
+Chat history is kept until you ask us to delete it or it is trimmed by the limits above. A saved portfolio is kept until you delete it or ask us to. Usage records are kept for operating the service. We have not yet set an automatic expiry for usage records; this is a known gap.
 
 ### 5. Security
 

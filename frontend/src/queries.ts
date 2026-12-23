@@ -195,7 +195,7 @@ export const usePatterns = (symbol: string | null, period: "3mo" | "6mo" | "1y")
     queryFn: ({ signal }) => apiFetch<PatternResult>("/api/patterns", { method: "POST", body: { symbol, period }, signal }),
   });
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 export interface HoldingInput {
   symbol: string;
@@ -241,16 +241,71 @@ export interface DoctorResult {
   source?: string;
   as_of?: string;
 }
+/** Prices, P&L and indicator readings. No AI provider is involved. */
 export const useAnalyzePortfolio = () =>
   useMutation({
-    mutationFn: async (holdings: HoldingInput[]) => {
-      const [portfolio, doctor] = await Promise.all([
-        apiFetch<PortfolioResult>("/api/portfolio", { method: "POST", body: { holdings } }),
-        apiFetch<DoctorResult>("/api/portfolio/doctor", { method: "POST", body: { holdings } }),
-      ]);
-      return { portfolio, doctor };
+    mutationFn: async (holdings: HoldingInput[]) => ({
+      portfolio: await apiFetch<PortfolioResult>("/api/portfolio", { method: "POST", body: { holdings } }),
+    }),
+  });
+
+/** Health score and AI commentary. Sends the holdings to the AI provider, so it runs only when asked. */
+export const usePortfolioDoctor = () =>
+  useMutation({
+    mutationFn: (holdings: HoldingInput[]) => apiFetch<DoctorResult>("/api/portfolio/doctor", { method: "POST", body: { holdings } }),
+  });
+
+export interface SavedHolding extends HoldingInput {
+  updated_at: string;
+}
+export interface SavedPortfolio {
+  holdings: SavedHolding[];
+  last_seen_at: string | null;
+}
+export interface HoldingNews { title: string; link: string | null; publisher: string | null; time: string | null; new: boolean }
+export interface HoldingFiling { headline: string; category: string; url: string | null; published_at: string | null; new: boolean }
+export interface PortfolioUpdates {
+  holdings: { symbol: string; news: HoldingNews[]; filings: HoldingFiling[] }[];
+  news_source?: string;
+  filings?: { status: "ok" | "unavailable"; source: string; as_of?: string };
+  last_seen_at: string | null;
+  as_of: string;
+}
+
+export const useSavedPortfolio = () =>
+  useQuery({ queryKey: ["saved-portfolio"], queryFn: ({ signal }) => apiFetch<SavedPortfolio>("/api/me/portfolio", { signal }) });
+
+export const usePortfolioUpdates = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["portfolio-updates"],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => apiFetch<PortfolioUpdates>("/api/me/portfolio/updates", { signal }),
+  });
+
+export const useSavePortfolio = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (holdings: HoldingInput[]) => apiFetch<SavedPortfolio>("/api/me/portfolio", { method: "PUT", body: { holdings } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["saved-portfolio"] });
+      void qc.invalidateQueries({ queryKey: ["portfolio-updates"] });
     },
   });
+};
+
+export const useDeletePortfolio = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<null>("/api/me/portfolio", { method: "DELETE" }),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: ["portfolio-updates"] });
+      void qc.invalidateQueries({ queryKey: ["saved-portfolio"] });
+    },
+  });
+};
+
+export const markPortfolioSeen = () => apiFetch<{ last_seen_at: string }>("/api/me/portfolio/seen", { method: "POST" });
 
 export interface LlmMetrics {
   total_calls: number;

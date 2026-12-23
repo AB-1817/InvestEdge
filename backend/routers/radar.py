@@ -17,6 +17,17 @@ NOTE = ("Events are filings the companies made to NSE. The category describes th
         "It is not a view on the stock and not investment advice.")
 
 
+async def filings_snapshot() -> Dict[str, Any]:
+    """Recent NSE filings, cached for the feeds' ttl. Raises 503 (unavailable shape) when none could be read."""
+    data: Optional[Dict[str, Any]] = get_cached(CACHE_KEY)
+    if data is None:
+        data = await load_filings(master.name_index())
+        if not data["items"]:
+            raise HTTPException(503, detail=unavailable(SOURCE, "no filings could be retrieved from NSE"))
+        set_cached(CACHE_KEY, data, ttl_seconds=CACHE_SECONDS)
+    return data
+
+
 @router.get("/api/radar/filings")
 async def radar_filings(
     symbol: Optional[str] = Query(default=None, max_length=20),
@@ -29,13 +40,7 @@ async def radar_filings(
     if category and category not in CATEGORIES:
         raise HTTPException(400, detail=f"Unknown category. Use one of: {', '.join(CATEGORIES)}")
 
-    data = get_cached(CACHE_KEY)
-    if data is None:
-        data = await load_filings(master.name_index())
-        if not data["items"]:
-            raise HTTPException(503, detail=unavailable(SOURCE, "no filings could be retrieved from NSE"))
-        set_cached(CACHE_KEY, data, ttl_seconds=CACHE_SECONDS)
-
+    data = await filings_snapshot()
     items = data["items"]
     hidden = 0
     if not include_funds and category != FUNDS_AND_DEBT:

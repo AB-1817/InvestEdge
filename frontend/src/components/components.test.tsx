@@ -17,6 +17,19 @@ describe("parseHoldings", () => {
   it("returns nothing for empty input", () => {
     expect(parseHoldings("")).toEqual([]);
   });
+  it("reads a Zerodha-style CSV export with quoted, comma-grouped numbers", () => {
+    const csv = 'Instrument,Qty.,Avg. cost,LTP,Cur. val\nRELIANCE,10,"2,800.50",2900,29000\nINFY,4,1400,1500,6000\nBAD ROW,x,1,1,1';
+    expect(parseHoldings(csv)).toEqual([
+      { symbol: "RELIANCE", qty: 10, avg_cost: 2800.5 },
+      { symbol: "INFY", qty: 4, avg_cost: 1400 },
+    ]);
+  });
+  it("reads a tab-separated export and strips -EQ series suffixes", () => {
+    expect(parseHoldings("Symbol\tQuantity\tAverage Price\nTCS-EQ\t5\t3800")).toEqual([{ symbol: "TCS", qty: 5, avg_cost: 3800 }]);
+  });
+  it("combines repeated symbols with a quantity-weighted average price", () => {
+    expect(parseHoldings("TCS 10 3000\nTCS 30 4000")).toEqual([{ symbol: "TCS", qty: 40, avg_cost: 3750 }]);
+  });
 });
 
 describe("renderMarkdown", () => {

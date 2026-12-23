@@ -53,6 +53,39 @@ test.describe("shell", () => {
   });
 });
 
+test("a saved portfolio opens with each holding's headlines and filings", async ({ page }) => {
+  const recent = new Date(Date.now() - 30 * 60_000).toISOString();
+  await setup(page, {
+    "/api/me/portfolio": { holdings: [{ symbol: "TCS", qty: 5, avg_cost: 3800, updated_at: recent }], last_seen_at: recent },
+    "/api/portfolio": {
+      holdings: [{ symbol: "TCS", qty: 5, avg_cost: 3800, current_price: 4000, pnl: 1000, pnl_pct: 5.26, weight_pct: 100, signal: "hold" }],
+      summary: { total_invested: 19000, total_current: 20000, total_pnl: 1000, total_pnl_pct: 5.26, count: 1 },
+      source: "stub-provider", as_of: recent,
+    },
+    "/api/me/portfolio/updates": {
+      holdings: [{
+        symbol: "TCS",
+        news: [{ title: "TCS signs a cloud deal", link: "https://example.test/tcs", publisher: "ET Markets", time: recent, new: true }],
+        filings: [{ headline: "Board meeting intimation", category: "Board meeting", url: "https://nsearchives.nseindia.com/x.pdf", published_at: recent, new: false }],
+      }],
+      news_source: "Headlines from ET Markets", filings: { status: "ok", source: "NSE corporate filings RSS", as_of: recent },
+      last_seen_at: recent, as_of: recent,
+    },
+  });
+  const doctorCalls: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/portfolio/doctor")) doctorCalls.push(r.url()); });
+  await page.goto("/portfolio");
+  await expect(page.getByText("Your saved portfolio · 1 holding")).toBeVisible();
+  await expect(page.getByText("1 new since your last visit")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "TCS signs a cloud deal" })).toHaveAttribute("href", "https://example.test/tcs");
+  await expect(page.getByRole("link", { name: "Board meeting intimation" })).toHaveAttribute("href", /nseindia\.com/);
+  await expect(page.getByRole("button", { name: "Get AI commentary" })).toBeVisible();
+  expect(doctorCalls).toHaveLength(0);   // holdings reach the AI provider only on request
+  await page.getByRole("button", { name: "Edit holdings" }).click();
+  await expect(page.getByRole("textbox")).toHaveValue("TCS 5 3800");
+});
+
 test("signed-out visitors see the landing page, then the sign-in form, not the app", async ({ page }) => {
   await page.route("http://supabase.test/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.goto("/");

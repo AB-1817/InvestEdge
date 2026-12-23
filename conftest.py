@@ -188,7 +188,7 @@ def pg_url():
             pass
 
 
-TRUNCATE = "TRUNCATE signals, signal_outcomes, conversations, messages, llm_metrics, rag_chunks RESTART IDENTITY CASCADE"
+TRUNCATE = "TRUNCATE signals, signal_outcomes, conversations, messages, llm_metrics, rag_chunks, saved_holdings, portfolio_visits RESTART IDENTITY CASCADE"
 
 
 @pytest.fixture(autouse=True)

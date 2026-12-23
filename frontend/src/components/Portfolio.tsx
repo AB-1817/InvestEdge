@@ -1,7 +1,11 @@
 import { Markdown } from "../lib/markdown";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api";
-import { useAnalyzePortfolio, type HoldingInput } from "../queries";
+import {
+  markPortfolioSeen, useAnalyzePortfolio, useDeletePortfolio, usePortfolioDoctor, usePortfolioUpdates, useSavedPortfolio, useSavePortfolio,
+  type HoldingInput, type PortfolioUpdates,
+} from "../queries";
+import css from "./Portfolio.module.css";
 import Disclaimer from "./Disclaimer";
 import { ErrorState, Loading, Provenance, UnavailableState } from "./ui/States";
 
@@ -24,19 +28,130 @@ const ICONS = {
   health:   "M22 12h-4l-3 9L9 3l-3 9H2",
   robot:    "M12 2a2 2 0 0 1 2 2v1h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2V4a2 2 0 0 1 2-2zM9 12h6M9 16h4",
   check:    "M20 6L9 17l-5-5",
-  back:     "M19 12H5M12 5l-7 7 7 7",
   briefcase:"M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2",
   warn:     "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01",
   sample:   "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 0 2-2h2a2 2 0 0 0 2 2",
 };
 
-export function parseHoldings(raw: string): HoldingInput[] {
-  const out: HoldingInput[] = [];
-  for (const line of raw.trim().split("\n")) {
-    const m = line.match(/^\s*([A-Z0-9&-]+)\s+(\d+)\s+₹?(\d+(?:\.\d+)?)\s*$/i);
-    if (m) out.push({ symbol: m[1]!.toUpperCase(), qty: parseInt(m[2]!, 10), avg_cost: parseFloat(m[3]!) });
+// Column names used by broker holdings exports (Zerodha: Instrument / Qty. / Avg. cost; Upstox and others:
+// Symbol / Quantity / Average price). Matched on the start of the header cell.
+const COLS = {
+  symbol: /^(instrument|symbol|trading ?symbol|tradingsymbol|scrip|ticker)\b/i,
+  qty: /^(qty|quantity|net qty)\b/i,
+  avg: /^(avg|average)/i,
+};
+
+function splitRow(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = "", quoted = false;
+  for (const ch of line) {
+    if (ch === '"') quoted = !quoted;
+    else if (ch === sep && !quoted) { out.push(cur); cur = ""; }
+    else cur += ch;
   }
-  return out;
+  out.push(cur);
+  return out.map(s => s.trim());
+}
+
+const toNumber = (s: string) => (s.trim() ? Number(s.replace(/[₹,\s]/g, "")) : NaN);
+
+/** Reads "SYMBOL QTY AVG" lines, or a pasted CSV/TSV holdings export with a header row. Lines for the same
+ *  symbol are combined: quantities added, average price weighted by quantity. */
+export function parseHoldings(raw: string): HoldingInput[] {
+  const lines = raw.trim().split(/\r?\n/).filter(l => l.trim());
+  const rows: HoldingInput[] = [];
+  const header = lines[0] ?? "";
+  const sep = header.includes("\t") ? "\t" : header.includes(",") ? "," : null;
+  const cols = sep ? splitRow(header, sep) : [];
+  const si = cols.findIndex(c => COLS.symbol.test(c));
+  const qi = cols.findIndex(c => COLS.qty.test(c));
+  const ai = cols.findIndex(c => COLS.avg.test(c));
+
+  if (sep && si >= 0 && qi >= 0 && ai >= 0) {
+    for (const line of lines.slice(1)) {
+      const cells = splitRow(line, sep);
+      const symbol = (cells[si] ?? "").toUpperCase().replace(/-(EQ|BE)$/, "").replace(/\.NS$/, "");
+      const qty = toNumber(cells[qi] ?? ""), avg = toNumber(cells[ai] ?? "");
+      if (/^[A-Z0-9&-]+$/.test(symbol) && Number.isInteger(qty) && qty > 0 && avg > 0) rows.push({ symbol, qty, avg_cost: avg });
+    }
+  } else {
+    for (const line of lines) {
+      const m = line.match(/^\s*([A-Z0-9&-]+)\s+(\d+)\s+₹?(\d+(?:\.\d+)?)\s*$/i);
+      if (m) rows.push({ symbol: m[1]!.toUpperCase(), qty: parseInt(m[2]!, 10), avg_cost: parseFloat(m[3]!) });
+    }
+  }
+
+  const merged = new Map<string, HoldingInput>();
+  for (const r of rows) {
+    const m = merged.get(r.symbol);
+    if (!m) { merged.set(r.symbol, { ...r }); continue; }
+    const qty = m.qty + r.qty;
+    m.avg_cost = Math.round(((m.avg_cost * m.qty + r.avg_cost * r.qty) / qty) * 100) / 100;
+    m.qty = qty;
+  }
+  return [...merged.values()];
+}
+
+const toText = (h: HoldingInput[]) => h.map(x => `${x.symbol} ${x.qty} ${x.avg_cost}`).join("\n");
+const baseSymbol = (s: string) => s.toUpperCase().replace(/\.NS$/, "");
+
+function ago(iso: string | null): string | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return null;
+  const mins = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function NewBadge() {
+  return <span className={css.newBadge}>New</span>;
+}
+
+function HoldingUpdates({ symbol, updates, loading, filingsDown }: {
+  symbol: string;
+  updates: PortfolioUpdates["holdings"][number] | undefined;
+  loading: boolean;
+  filingsDown: boolean;
+}) {
+  if (loading) return <div className={css.updates}><span className={css.quiet}>Loading headlines and filings for {symbol}…</span></div>;
+  if (!updates) return null;
+  return (
+    <div className={css.updates}>
+      <section>
+        <h3 className={css.updatesTitle}>Headlines naming {symbol}</h3>
+        {updates.news.length === 0
+          ? <p className={css.quiet}>No recent headlines name {symbol}.</p>
+          : <ul className={css.items}>
+              {updates.news.map((n, i) => (
+                <li key={i}>
+                  {n.link ? <a href={n.link} target="_blank" rel="noopener noreferrer">{n.title}</a> : <span>{n.title}</span>}
+                  <span className={css.meta}>{[n.publisher, ago(n.time)].filter(Boolean).join(" · ")}</span>
+                  {n.new && <NewBadge />}
+                </li>
+              ))}
+            </ul>}
+      </section>
+      <section>
+        <h3 className={css.updatesTitle}>NSE filings</h3>
+        {filingsDown
+          ? <p className={css.quiet}>NSE filings are unavailable right now.</p>
+          : updates.filings.length === 0
+            ? <p className={css.quiet}>No filings from {symbol} in NSE's recent feeds.</p>
+            : <ul className={css.items}>
+                {updates.filings.map((f, i) => (
+                  <li key={i}>
+                    {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer">{f.headline}</a> : <span>{f.headline}</span>}
+                    <span className={css.meta}>{[f.category, ago(f.published_at)].filter(Boolean).join(" · ")}</span>
+                    {f.new && <NewBadge />}
+                  </li>
+                ))}
+              </ul>}
+      </section>
+    </div>
+  );
 }
 
 function ScoreRing({ score, grade }: { score: number; grade: string }) {
@@ -61,62 +176,153 @@ function ScoreRing({ score, grade }: { score: number; grade: string }) {
 export default function Portfolio() {
   const [raw, setRaw] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const saved = useSavedPortfolio();
+  const save = useSavePortfolio();
+  const remove = useDeletePortfolio();
   const mutation = useAnalyzePortfolio();
+  const doctorRun = usePortfolioDoctor();
+  const savedHoldings = useMemo(() => saved.data?.holdings ?? [], [saved.data]);
+  const hasSaved = savedHoldings.length > 0;
+  const updates = usePortfolioUpdates(hasSaved);
+  const autoRan = useRef(false);
+  const seenSent = useRef(false);
+
   const data = mutation.data?.portfolio;
-  const doctor = mutation.data?.doctor;
-  const loading = mutation.isPending;
+  const doctor = doctorRun.data;
+  const loading = mutation.isPending || save.isPending;
   const summary = data?.summary;
   const inProfit = !!summary && summary.total_pnl >= 0;
+  const showInput = saved.isSuccess && (!hasSaved || editing) && !loading;
 
-  function analyze() {
+  const updatesBySymbol = useMemo(
+    () => new Map((updates.data?.holdings ?? []).map(u => [baseSymbol(u.symbol), u])),
+    [updates.data],
+  );
+  const newCount = (updates.data?.holdings ?? []).reduce((n, u) => n + u.news.filter(x => x.new).length + u.filings.filter(x => x.new).length, 0);
+  const filingsDown = updates.data?.filings?.status === "unavailable";
+
+  // Open on the saved portfolio: analyse it once, without the user re-entering anything.
+  useEffect(() => {
+    if (!autoRan.current && hasSaved) {
+      autoRan.current = true;
+      mutation.mutate(savedHoldings.map(({ symbol, qty, avg_cost }) => ({ symbol, qty, avg_cost })));
+    }
+  }, [hasSaved, savedHoldings, mutation]);
+
+  // Record the visit after this view's updates are on screen, so they count as seen next time.
+  useEffect(() => {
+    if (updates.data && !seenSent.current) {
+      seenSent.current = true;
+      markPortfolioSeen().catch(() => { seenSent.current = false; });
+    }
+  }, [updates.data]);
+
+  function saveAndAnalyse() {
     const holdings = parseHoldings(raw);
     if (!holdings.length) {
-      setParseError("Could not read any holdings. Use one per line: SYMBOL QUANTITY AVERAGE_PRICE (whole-number quantity).");
+      setParseError("Could not read any holdings. Use one per line: SYMBOL QUANTITY AVERAGE_PRICE (whole-number quantity), or paste a holdings CSV with symbol, quantity and average price columns.");
+      return;
+    }
+    if (holdings.length > 50) {
+      setParseError(`You can save up to 50 holdings; this has ${holdings.length}.`);
       return;
     }
     setParseError(null);
-    mutation.mutate(holdings);
+    save.mutate(holdings, {
+      onSuccess: () => {
+        setEditing(false);
+        doctorRun.reset();
+        mutation.mutate(holdings);
+      },
+    });
   }
 
+  function startEditing() {
+    setRaw(toText(savedHoldings));
+    setParseError(null);
+    setEditing(true);
+  }
 
+  function deleteSaved() {
+    if (!window.confirm("Delete your saved portfolio? This removes your holdings from your InvestEdge account.")) return;
+    remove.mutate(undefined, {
+      onSuccess: () => {
+        mutation.reset();
+        doctorRun.reset();
+        setRaw("");
+        setEditing(false);
+        autoRan.current = false;
+        seenSent.current = false;
+      },
+    });
+  }
 
   return (
     <div className="page-frame" style={{ height: "100%", overflowY: "auto" }}>
       {/* Header */}
       <div data-onboarding="portfolio-doctor" style={{ marginBottom: 28 }}>
         <h1 className="page-title">Portfolio</h1>
-        <p className="page-lead">P&L, risk and indicator readings for the holdings you enter, with AI commentary.</p>
+        <p className="page-lead">Your saved holdings with P&L and indicator readings, the latest headlines and NSE filings for each stock, and AI commentary.</p>
       </div>
       <Disclaimer style={{ marginBottom: 16 }} />
 
+      {saved.isLoading && <Loading label="Loading your saved portfolio" />}
+      {saved.isError && <ErrorState message={`Couldn't load your saved portfolio. ${saved.error.message}`} onRetry={() => void saved.refetch()} />}
+
+      {/* Saved portfolio bar */}
+      {hasSaved && !editing && (
+        <div className={css.savedBar}>
+          <div>
+            <div className={css.savedTitle}>
+              Your saved portfolio · {savedHoldings.length} holding{savedHoldings.length === 1 ? "" : "s"}
+              {newCount > 0 && <span className={css.newCount}>{newCount} new since your last visit</span>}
+            </div>
+            <div className={css.quiet}>Stored in your account so it is here next time. Only you can see it.</div>
+          </div>
+          <div className={css.savedActions}>
+            <button type="button" className="btn btn-secondary" onClick={startEditing}>Edit holdings</button>
+            <button type="button" className="btn btn-secondary" onClick={deleteSaved} disabled={remove.isPending}>
+              {remove.isPending ? "Deleting…" : "Delete saved portfolio"}
+            </button>
+          </div>
+        </div>
+      )}
+      {remove.isError && <ErrorState message={`Couldn't delete your saved portfolio. ${remove.error.message}`} />}
+
       {/* Input */}
-      {!data && !loading && (
+      {showInput && (
         <>
           <label htmlFor="holdings" style={{ display: "block", fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Your holdings</label>
           <div id="holdings-help" style={{ fontSize: 14, color: c("--text-muted"), marginBottom: 10 }}>
-            One per line: symbol, quantity, average buy price. For example <span className="mono">INFY 100 1420</span>.
+            One per line: symbol, quantity, average buy price. For example <span className="mono">INFY 100 1420</span>. You can also paste a holdings CSV exported from your broker (with symbol, quantity and average price columns).
           </div>
           <textarea id="holdings" className="input mono" value={raw} onChange={e => setRaw(e.target.value)} rows={6} placeholder={"RELIANCE 50 2800\nINFY 100 1420"} aria-describedby="holdings-help"
-            style={{ minHeight: 160, padding: 16, lineHeight: 1.7, resize: "vertical", marginBottom: 16, fontSize: 14 }}
+            style={{ minHeight: 160, padding: 16, lineHeight: 1.7, resize: "vertical", marginBottom: 12, fontSize: 14 }}
           />
+          <p className={css.quiet} style={{ marginBottom: 16 }}>
+            Saving stores these holdings in your account so this page opens on them next time. You can delete them at any time.
+          </p>
           <div style={{ display: "flex", gap: 12, marginBottom: 32, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" onClick={analyze} disabled={!raw.trim() || loading}>
-              {loading ? "Analysing…" : "Analyse portfolio"}
+            <button type="button" className="btn btn-primary" onClick={saveAndAnalyse} disabled={!raw.trim() || loading}>
+              {hasSaved ? "Save changes" : "Save and analyse"}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setRaw(SAMPLE)}>
-              Fill in a sample
-            </button>
+            {editing
+              ? <button type="button" className="btn btn-secondary" onClick={() => { setEditing(false); setParseError(null); }}>Cancel</button>
+              : <button type="button" className="btn btn-secondary" onClick={() => setRaw(SAMPLE)}>Fill in a sample</button>}
           </div>
         </>
       )}
 
       {parseError && <ErrorState message={parseError} />}
-      {loading && <Loading label="Fetching prices and running the portfolio analysis" />}
+      {save.isError && <ErrorState message={`Couldn't save your portfolio. ${save.error.message}`} />}
+      {loading && <Loading label={save.isPending ? "Saving your portfolio" : "Fetching prices and running the portfolio analysis"} />}
       {mutation.isError && (mutation.error instanceof ApiError && mutation.error.unavailable
         ? <UnavailableState info={mutation.error.unavailable} what="portfolio prices" />
-        : <ErrorState message={mutation.error.message} requestId={mutation.error instanceof ApiError ? mutation.error.requestId : null} onRetry={analyze} />)}
+        : <ErrorState message={mutation.error.message} requestId={mutation.error instanceof ApiError ? mutation.error.requestId : null}
+            onRetry={() => mutation.mutate(savedHoldings.length ? savedHoldings.map(({ symbol, qty, avg_cost }) => ({ symbol, qty, avg_cost })) : parseHoldings(raw))} />)}
 
-      {data && summary && (
+      {data && summary && !editing && (
         <>
           <div style={{ marginBottom: 12 }}><Provenance source={data.source} asOf={data.as_of} /></div>
           {/* ── Summary Cards ── */}
@@ -144,6 +350,20 @@ export default function Portfolio() {
               <div style={{ fontSize: 12, color: "var(--on-dark-soft)" }}>Overall portfolio return</div>
             </div>
           </div>
+
+          {!doctor && (
+            <div className={css.aiCard}>
+              <div>
+                <div className={css.savedTitle}>Health score and AI commentary</div>
+                <div className={css.quiet}>Sends your holdings to the AI provider (Groq) to score diversification and write a summary. Runs only when you ask.</div>
+              </div>
+              <button type="button" className="btn btn-primary" disabled={doctorRun.isPending}
+                onClick={() => doctorRun.mutate(data.holdings.filter(h => !h.error && h.qty && h.avg_cost).map(h => ({ symbol: h.symbol, qty: h.qty!, avg_cost: h.avg_cost! })))}>
+                {doctorRun.isPending ? "Writing commentary…" : "Get AI commentary"}
+              </button>
+            </div>
+          )}
+          {doctorRun.isError && <ErrorState message={`Couldn't get AI commentary. ${doctorRun.error.message}`} />}
 
           {/* ── Doctor: Health Score + Sector Allocation + Issues ── */}
           {doctor && (
@@ -200,7 +420,7 @@ export default function Portfolio() {
           <div style={{ background: c("--bg-elevated"), borderRadius: 12, border: `1px solid ${c("--border")}`, overflowX: "auto", marginBottom: 24 }}>
             <div style={{ padding: "18px 24px", borderBottom: `1px solid ${c("--border")}` }}>
               <h2 style={{ fontSize: 16, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>Holdings</h2>
-              <p style={{ fontSize: 14, color: "var(--body)" }}>Latest prices and indicator readings for each holding</p>
+              <p style={{ fontSize: 14, color: "var(--body)" }}>Latest prices and indicator readings{hasSaved && !editing ? ", with the headlines and NSE filings for each holding" : ""}</p>
             </div>
             <div data-keep-cols style={{ minWidth: 680, display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "10px 24px", background: c("--bg-surface"), borderBottom: `1px solid ${c("--border")}` }}>
               {["Symbol", "Qty", "Avg cost", "Price", "P&L", "Indicator"].map(h => (
@@ -209,8 +429,9 @@ export default function Portfolio() {
             </div>
             {data.holdings?.map((h, i) => {
               if (h.error) return (
-                <div key={i} style={{ padding: "14px 24px", borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none", color: "var(--down)", fontSize: 13 }}>
-                  {h.symbol} — {h.error}
+                <div key={i} style={{ borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none" }}>
+                  <div style={{ padding: "14px 24px", color: "var(--down)", fontSize: 13 }}>{h.symbol}: {h.error}</div>
+                  {hasSaved && <HoldingUpdates symbol={baseSymbol(h.symbol)} updates={updatesBySymbol.get(baseSymbol(h.symbol))} loading={updates.isLoading} filingsDown={filingsDown} />}
                 </div>
               );
               const pos = (h.pnl ?? 0) >= 0;
@@ -221,7 +442,8 @@ export default function Portfolio() {
               };
               const sig = sigMap[(h.signal ?? "hold") as keyof typeof sigMap] ?? sigMap.hold;
               return (
-                <div key={i} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "14px 24px", borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none", alignItems: "center" }}>
+                <div key={i} style={{ borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "14px 24px", alignItems: "center" }}>
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>{h.symbol}</div>
                     {h.weight_pct && <div style={{ fontSize: 11, color: c("--text-muted") }}>{h.weight_pct}% of portfolio</div>}
@@ -237,8 +459,21 @@ export default function Portfolio() {
                     <span title={h.signal_reason} style={{ padding: "4px 10px", borderRadius: 6, background: sig.bg, color: sig.text, fontSize: 11, fontWeight: 600 }}>{sig.label}</span>
                   </div>
                 </div>
+                {hasSaved && <HoldingUpdates symbol={baseSymbol(h.symbol)} updates={updatesBySymbol.get(baseSymbol(h.symbol))} loading={updates.isLoading} filingsDown={filingsDown} />}
+                </div>
               );
             })}
+            {hasSaved && updates.data && (
+              <div style={{ padding: "12px 24px", borderTop: `1px solid ${c("--border")}`, display: "flex", gap: 16, flexWrap: "wrap" }}>
+                <Provenance source={updates.data.news_source} asOf={updates.data.as_of} />
+                {updates.data.filings && <Provenance source={updates.data.filings.source} asOf={updates.data.filings.as_of} />}
+              </div>
+            )}
+            {updates.isError && (
+              <div style={{ padding: "12px 24px", borderTop: `1px solid ${c("--border")}` }}>
+                <span className={css.quiet}>Couldn't load headlines and filings for your holdings. {updates.error.message}</span>
+              </div>
+            )}
           </div>
 
           {/* ── Multi-Agent Orchestrated Intelligence & Advice ── */}
@@ -402,10 +637,6 @@ export default function Portfolio() {
             </div>
           )}
 
-          <button onClick={() => mutation.reset()}
-            style={{ padding: "10px 20px", borderRadius: 8, border: `1px solid ${c("--border")}`, background: c("--bg-elevated"), color: c("--text-secondary"), fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 7 }}>
-            <Icon d={ICONS.back} size={15} />Analyse another portfolio
-          </button>
         </>
       )}
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

@@ -117,6 +117,31 @@ class LLMCall(Base):
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
 
 
+class SavedHolding(Base):
+    """One line of a user's saved portfolio. Personal data: read and written only for the signed-in owner."""
+    __tablename__ = "saved_holdings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "symbol", name="uq_saved_holdings_user_symbol"),
+        CheckConstraint("qty > 0", name="qty_positive"),
+        CheckConstraint("avg_cost > 0", name="avg_cost_positive"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    symbol: Mapped[str] = mapped_column(String(32))
+    qty: Mapped[int] = mapped_column(Integer)
+    avg_cost: Mapped[float] = mapped_column(Float)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
+class PortfolioVisit(Base):
+    """When a user last looked at their portfolio updates, so newer headlines and filings can be marked new."""
+    __tablename__ = "portfolio_visits"
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_seen_at: Mapped[datetime] = mapped_column(TS)
+
+
 EMBED_DIM = 384
 
 
