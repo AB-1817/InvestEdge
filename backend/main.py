@@ -6,7 +6,7 @@ from typing import Optional, List, Dict, Any
 import yfinance as yf
 import pandas as pd
 import numpy as np
-from datetime import datetime
+from datetime import datetime, timezone
 import os
 import time
 import asyncio
@@ -187,40 +187,18 @@ def flatten_cols(df):
     })
 
 # ─── In-memory Cache & Warmup ──────────────────────────────────────────────────
-_CACHE = {
-    "market_indices": {
-        "data": {
-            "nifty": {"price": 24055.8, "change_pct": -0.1},
-            "sensex": {"price": 76944.28, "change_pct": -0.02},
-            "banknifty": {"price": 57409.6, "change_pct": -1.06}
-        },
-        "expires_at": time.time() + 3600
-    },
-    "news_feed__": {
-        "data": [
-            {"title": "RBI policy stance maintains focus on growth with stable inflation targets", "publisher": "LiveMint", "symbol": "HDFCBANK", "time": "Today"},
-            {"title": "Reliance Industries expands green energy investments across key hubs", "publisher": "Economic Times", "symbol": "RELIANCE", "time": "Today"},
-            {"title": "IT sector sees renewed deal pipelines in cloud and enterprise AI", "publisher": "Moneycontrol", "symbol": "TCS", "time": "Today"},
-            {"title": "Automobile sector reports strong festive booking momentum", "publisher": "Business Standard", "symbol": "TATAMOTORS", "time": "Today"}
-        ],
-        "expires_at": time.time() + 3600
-    },
-    "intelligence_stream": {
-        "data": {
-            "text": "Indian markets are consolidating near key support levels with Nifty holding firm above 24,000. Banking and IT sectors show resilient institutional accumulation.",
-            "sentiment_score": 62
-        },
-        "expires_at": time.time() + 3600
-    },
-    "trending_signals": {
-        "data": [
-            {"symbol": "RELIANCE", "catalyst": "Refining margins steady; retail expansion accelerating", "signal": "Bullish", "type": "Fundamental"},
-            {"symbol": "HDFCBANK", "catalyst": "NIM expansion supported by strong retail deposit growth", "signal": "Bullish", "type": "Earnings"},
-            {"symbol": "INFY", "catalyst": "Large-deal momentum in generative AI solutions across BFSI", "signal": "Neutral", "type": "Sector Flow"}
-        ],
-        "expires_at": time.time() + 3600
-    }
-}
+_CACHE: Dict[str, dict] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def unavailable(source: str, reason: str = "") -> dict:
+    out = {"status": "unavailable", "as_of": _now_iso(), "source": source}
+    if reason:
+        out["reason"] = reason
+    return out
 
 def get_cached(key: str):
     item = _CACHE.get(key)
@@ -419,23 +397,18 @@ async def detect_patterns(req: PatternReq):
                     wr = int((wins / total_ev) * 100)
                     backtest_str = f"RSI Oversold strategy across past 6 months: {wins}/{total_ev} trades profitable (+15 days). Win rate: {wr}%."
 
-        # Record genuine live technical pattern signal into ledger
         if price_now and bias in ["bullish", "bearish"]:
-            rec_action = "BUY" if bias == "bullish" else "SELL"
-            record_investedge_signal(
-                symbol=req.symbol.upper().replace(".NS", "").replace(".BO", ""),
-                source_module="Chart Pattern Agent",
-                signal_type=signals[0]["type"] if signals else "Technical Setup",
-                action=rec_action,
-                confidence=75 if len(signals) >= 3 else 60,
-                entry_price=price_now,
-                meta={
-                    "rsi": sf(rsi),
-                    "ema50": sf(ema50),
-                    "bias": bias,
-                    "signals_count": len(signals)
-                }
-            )
+            try:
+                record_investedge_signal(
+                    symbol=req.symbol.upper().replace(".NS", "").replace(".BO", ""),
+                    signal_type=signals[0]["type"] if signals else "Technical Setup",
+                    strategy_name="Chart Pattern Detector",
+                    signal_direction="BUY" if bias == "bullish" else "SELL",
+                    signal_price=price_now,
+                    snapshot={"rsi": sf(rsi), "ema50": sf(ema50), "bias": bias, "signals_count": len(signals)},
+                )
+            except Exception as e:
+                logger.warning("Ledger write failed for pattern signal: %s", e)
 
         chart_data = []
         for idx in df.tail(60).index:
@@ -787,7 +760,8 @@ def _fetch_single_news(sym: str, max_per: int = 6) -> List[dict]:
                     "title": title,
                     "publisher": publisher or "Financial News",
                     "symbol": sym.replace(".NS", "").replace(".BO", "").replace("^NSEI", "NIFTY 50"),
-                    "time": "Today",
+                    "time": content.get("pubDate") or content.get("displayTime"),
+                    "source": "Yahoo Finance",
                 })
     except Exception:
         pass
@@ -946,58 +920,52 @@ async def earnings_predictor(symbol: str):
 
         if ret_10d > 3:
             score += 10
-            factors.append({"factor": "Pre-earnings price momentum", "pts": "+10", "desc": f"10-day return +{ret_10d:.1f}% — smart money pre-positioning"})
+            factors.append({"factor": "Pre-earnings price momentum", "pts": "+10", "desc": f"10-day return +{ret_10d:.1f}% — price rose into the event"})
         elif ret_10d < -3:
             score -= 10
-            factors.append({"factor": "Pre-earnings price weakness", "pts": "-10", "desc": f"10-day return {ret_10d:.1f}% — market anticipating soft numbers"})
+            factors.append({"factor": "Pre-earnings price weakness", "pts": "-10", "desc": f"10-day return {ret_10d:.1f}% — price fell into the event"})
 
         if vol_ratio > 1.4:
             score += 8
-            factors.append({"factor": "Institutional volume buildup", "pts": "+8", "desc": f"Volume {vol_ratio:.1f}x of 20-day average — accumulation detected"})
+            factors.append({"factor": "Elevated volume", "pts": "+8", "desc": f"Volume {vol_ratio:.1f}x of 20-day average — elevated trading activity"})
 
         if news_score > 0:
             score += 10
-            factors.append({"factor": "News sentiment", "pts": "+10", "desc": f"{bull_news} bullish headlines vs {bear_news} bearish"})
+            factors.append({"factor": "News sentiment", "pts": "+10", "desc": f"{bull_news} positive-keyword headlines vs {bear_news} negative-keyword headlines"})
         elif news_score < 0:
             score -= 10
-            factors.append({"factor": "News sentiment headwind", "pts": "-10", "desc": f"{bear_news} bearish headlines vs {bull_news} bullish"})
+            factors.append({"factor": "News sentiment headwind", "pts": "-10", "desc": f"{bear_news} negative-keyword headlines vs {bull_news} positive-keyword headlines"})
 
         if rec in ("buy", "strong_buy"):
             score += 5
-            factors.append({"factor": "Analyst consensus", "pts": "+5", "desc": f"Strong Buy — {num_analysts} analysts"})
+            factors.append({"factor": "Analyst consensus", "pts": "+5", "desc": f"Analyst consensus rating is buy-side per Yahoo Finance ({num_analysts} analysts)"})
 
         if earnings_growth and earnings_growth > 15:
             score += 10
-            factors.append({"factor": "Earnings growth trend", "pts": "+10", "desc": f"YoY earnings growth {earnings_growth:.0f}% — strong trajectory"})
+            factors.append({"factor": "Earnings growth trend", "pts": "+10", "desc": f"YoY earnings growth {earnings_growth:.0f}%"})
         elif earnings_growth and earnings_growth < 0:
             score -= 12
             factors.append({"factor": "Earnings contraction", "pts": "-12", "desc": f"YoY earnings fell {earnings_growth:.0f}%"})
 
-        beat_prob = max(10, min(92, score))
+        setup_score = max(0, min(100, score))
 
-        if beat_prob >= 70:
-            verdict = "Strong Beat"
-            verdict_color = "#16a34a"
-        elif beat_prob >= 55:
-            verdict = "Moderate Beat"
-            verdict_color = "#047857"
-        elif beat_prob <= 35:
-            verdict = "Miss Likely"
-            verdict_color = "#dc2626"
+        if setup_score >= 65:
+            verdict = "Positive setup"
+        elif setup_score <= 35:
+            verdict = "Negative setup"
         else:
-            verdict = "In-Line / Uncertain"
-            verdict_color = "#d97706"
+            verdict = "Neutral"
 
         prompt = (
             f"Analyze earnings setup for {symbol.upper()} on NSE India.\n"
-            f"Calculated Beat Probability: {beat_prob}%, Verdict: {verdict}.\n"
+            f"Heuristic setup score: {setup_score}/100 ({verdict}). This is an uncalibrated rule-based score, not a probability.\n"
             f"10-day return: {ret_10d:.1f}%, Volume ratio: {vol_ratio:.2f}x, News bull/bear: {bull_news}/{bear_news}, Analyst: {rec}, Upside: {upside}%.\n"
             f"Recent headlines: {'; '.join(news_articles[:3]) if news_articles else 'None'}.\n"
-            f"Write a sharp 2-3 sentence analysis of what the market is pricing in for next quarterly results and 1 key risk to monitor."
+            f"Write 2-3 neutral, factual sentences describing the data above and 1 risk to monitor. Do not recommend buying or selling."
         )
-        ai_analysis = await _groq_chat(prompt, system="You are an equities research analyst specializing in Indian corporate quarterly earnings.")
+        ai_analysis = await _groq_chat(prompt, system="You describe Indian equity data neutrally for research and education. Never give buy/sell advice.")
         if not ai_analysis:
-            ai_analysis = f"{symbol.upper()} presents a {verdict.lower()} profile with {beat_prob}% probability based on pre-earnings price action and analyst positioning."
+            ai_analysis = None
 
         # Fetch optional historical event study from yfinance
         event_study = None
@@ -1006,32 +974,14 @@ async def earnings_predictor(symbol: str):
         except Exception:
             pass
 
-        # Record predictive earnings signal into ledger
-        if beat_prob >= 65 or beat_prob <= 35:
-            rec_action = "BUY" if beat_prob >= 65 else "SELL"
-            record_investedge_signal(
-                symbol=symbol.upper().replace(".NS", "").replace(".BO", ""),
-                source_module="Earnings Predictor",
-                signal_type=f"Earnings {verdict}",
-                action=rec_action,
-                confidence=beat_prob,
-                entry_price=sf(close.iloc[n]),
-                meta={
-                    "beat_probability": beat_prob,
-                    "verdict": verdict,
-                    "ret_10d": sf(ret_10d),
-                    "volume_ratio": sf(vol_ratio)
-                }
-            )
-
         return {
             "symbol": symbol.upper(),
-            "beat_probability": beat_prob,
+            "setup_score": setup_score,
+            "setup_score_note": "Uncalibrated heuristic score (0-100) from the listed factors. Not a probability; not validated against historical outcomes.",
             "verdict": verdict,
-            "verdict_color": verdict_color,
+            "base_score": 50,
             "signals": factors,
             "metrics": {
-                "rsi": 50,
                 "ret_10d": sf(ret_10d),
                 "vol_ratio": sf(vol_ratio),
                 "news_sentiment": "positive" if news_score > 0 else ("negative" if news_score < 0 else "neutral"),
@@ -1041,7 +991,8 @@ async def earnings_predictor(symbol: str):
             "ai_analysis": ai_analysis,
             "headlines": news_articles[:4],
             "event_study": event_study,
-            "generated_at": datetime.now().isoformat(),
+            "source": "Yahoo Finance (prices, analyst data, headlines)" + (" + LLM commentary" if ai_analysis else ""),
+            "as_of": _now_iso(),
         }
     except HTTPException:
         raise
@@ -1080,16 +1031,15 @@ async def get_indices_live() -> dict:
             return key, res
 
     results = await asyncio.gather(*[_fetch_idx(sym, key) for sym, key in indices.items()])
+    as_of = _now_iso()
     data = {}
     for key, res in results:
         if res:
-            data[key] = res
+            data[key] = {**res, "as_of": as_of, "source": "Yahoo Finance"}
         else:
-            cached_default = _CACHE["market_indices"]["data"].get(key)
-            if cached_default:
-                data[key] = cached_default
+            data[key] = unavailable("Yahoo Finance")
 
-    if data:
+    if any(v.get("status") != "unavailable" for v in data.values()):
         set_cached("market_indices", data, ttl_seconds=60)
     return data
 
@@ -1129,21 +1079,22 @@ async def fetch_news_feed(query: str = "", symbol: Optional[str] = None, max_art
     results = await asyncio.gather(*[_fetch_sym(sym) for sym in symbols])
     all_articles = [a for sub in results for a in sub]
 
-    if not all_articles:
-        all_articles = _CACHE["news_feed__"]["data"]
-
-    set_cached(cache_key, all_articles, ttl_seconds=300)
+    if all_articles:
+        set_cached(cache_key, all_articles, ttl_seconds=300)
     return all_articles[:max_articles]
 
 @app.get("/api/news")
 async def get_news(query: str = Query(default=""), symbol: Optional[str] = Query(default=None)):
     articles = await fetch_news_feed(query, symbol, 8)
+    if not articles:
+        return {**unavailable("Yahoo Finance News Feed"), "query": query, "symbol": symbol, "total": 0, "articles": []}
     return {
         "query": query,
         "symbol": symbol,
         "total": len(articles),
         "articles": articles,
         "source": "Yahoo Finance News Feed",
+        "as_of": _now_iso(),
     }
 
 @app.get("/api/news/stream")
@@ -1154,33 +1105,21 @@ async def intelligence_stream():
 
     headlines = await _fetch_news_titles(["^NSEI", "HDFCBANK.NS", "RELIANCE.NS", "TCS.NS"], 2)
     titles = [h["title"] for h in headlines[:4]]
-    
-    if titles:
-        prompt = (
-            f"Here are the latest live headlines from Indian financial markets:\n"
-            + "\n".join(f"- {t}" for t in titles)
-            + "\n\nWrite a 2-sentence ultra-crisp real-time intelligence stream summary for retail traders. Focus on macro momentum and sector rotation."
-        )
-        stream_text = await _groq_chat(prompt, system="You are the InvestEdge AI market intelligence stream. Output only the 2-sentence summary.")
-    else:
-        stream_text = None
+    if not titles:
+        raise HTTPException(503, detail=unavailable("Yahoo Finance News Feed", "no headlines retrieved"))
 
+    prompt = (
+        "Here are the latest headlines from Indian financial markets:\n"
+        + "\n".join(f"- {t}" for t in titles)
+        + "\n\nSummarize these headlines in 2 neutral, factual sentences. Do not give recommendations."
+    )
+    stream_text = await _groq_chat(prompt, system="You summarize market headlines neutrally. Output only the 2-sentence summary.")
     if not stream_text:
-        stream_text = "Indian markets are consolidating near key support levels with Nifty holding firm above 24,000. Banking and IT sectors show resilient institutional accumulation."
+        raise HTTPException(503, detail=unavailable("LLM (Groq)", "summary generation failed"))
 
-    data = {"text": stream_text, "sentiment_score": 62}
+    data = {"text": stream_text, "headlines": titles, "source": "Yahoo Finance News Feed + LLM summary", "as_of": _now_iso()}
     set_cached("intelligence_stream", data, ttl_seconds=300)
     return data
-
-@app.get("/api/news/signals")
-async def trending_signals():
-    cached = get_cached("trending_signals")
-    if cached:
-        return cached
-
-    default_signals = _CACHE["trending_signals"]["data"]
-    set_cached("trending_signals", default_signals, ttl_seconds=300)
-    return default_signals
 
 class SynthesisReq(BaseModel):
     query: str
@@ -1201,22 +1140,25 @@ async def synthesize_news(req: SynthesisReq):
                 "summary": answer,
                 "citations": [c.model_dump() for c in citations],
                 "vector_rag_active": True,
-                "generated_at": datetime.now().isoformat(),
+                "source": "Vector RAG + LLM",
+                "as_of": _now_iso(),
             }
         except Exception as e:
-            logger.warning(f"Vector RAG synthesis fallback to legacy: {e}")
+            logger.warning("Vector RAG synthesis failed, using live headlines instead: %s", e)
 
     articles = await fetch_news_feed(req.query, req.symbol, 6)
     titles = [a["title"] for a in articles]
+    if not titles:
+        raise HTTPException(503, detail=unavailable("Yahoo Finance News Feed", "no headlines retrieved"))
 
     prompt = (
-        f"Synthesize the latest news for: '{req.query or req.symbol or 'Indian Equity Markets'}'.\n"
+        f"Summarize the latest news for: '{req.query or req.symbol or 'Indian Equity Markets'}'.\n"
         f"Headlines:\n" + "\n".join(f"- {t}" for t in titles) + "\n\n"
-        f"Provide a 3-bullet structured synthesis: 1. Core Macro/Corporate Development, 2. Sentiment Bias (Bullish/Bearish/Neutral), 3. Risk or Key Trigger to Watch."
+        "Provide 3 neutral bullets: 1. Core development, 2. Tone of coverage (positive/negative/mixed, based only on the headlines), 3. Risks or events to watch. No buy/sell recommendations."
     )
-    summary = await _groq_chat(prompt, system="You are an expert financial journalist and equity analyst synthesizing live market intelligence.")
+    summary = await _groq_chat(prompt, system="You summarize financial news factually and neutrally, citing only the headlines given.")
     if not summary:
-        summary = f"News flow for {req.query or req.symbol or 'markets'} indicates active sector rotation and consolidation near major trendlines."
+        raise HTTPException(503, detail=unavailable("LLM (Groq)", "summary generation failed"))
 
     return {
         "query": req.query,
@@ -1224,7 +1166,8 @@ async def synthesize_news(req: SynthesisReq):
         "article_count": len(articles),
         "summary": summary,
         "articles": articles,
-        "generated_at": datetime.now().isoformat(),
+        "source": "Yahoo Finance News Feed + LLM summary",
+        "as_of": _now_iso(),
     }
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import os
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 import yfinance as yf
 import pandas as pd
@@ -503,60 +503,23 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     ]
     bull_votes = sum(1 for v in directional_votes if v > 0)
     bear_votes = sum(1 for v in directional_votes if v < 0)
-    neutral_votes = sum(1 for v in directional_votes if v == 0)
     dominant_votes = max(bull_votes, bear_votes)
 
-    # Base confidence: 4/4 unanimous = 92%, 3/4 = 78%, 2/4 (with neutrals) = 64%, conflicted = 50%
-    if dominant_votes == 4:
-        base_confidence = 92
-    elif dominant_votes == 3:
-        base_confidence = 78
-    elif dominant_votes == 2 and neutral_votes >= 1:
-        base_confidence = 64
-    else:
-        base_confidence = 50
-
-    # Fine-tuning adjustments to confidence
-    conf_adj = 0
-    # Backtest win rate boost: e.g. "Win rate: 75%"
-    if chart_backtest and "Win rate" in chart_backtest:
-        try:
-            wr_str = chart_backtest.split("Win rate at +15 days: ")[1].split("%")[0]
-            wr = float(wr_str)
-            if wr >= 70:
-                conf_adj += 5
-            elif wr <= 35:
-                conf_adj -= 5
-        except Exception:
-            pass
-
-    # High volatility regime penalty
-    if regime_name == "High Volatility":
-        conf_adj -= 8
-
-    final_confidence = int(max(15, min(96, base_confidence + conf_adj)))
-
-    # Net Signal Determination
-    if total_score >= 2.5 and final_confidence >= 70:
-        net_signal = "Strong Buy"
-        signal_color = "#16a34a"
-    elif total_score >= 1.2:
-        net_signal = "Buy"
+    # Net indicator reading (rule-based, uncalibrated; not a recommendation)
+    if total_score >= 1.2:
+        net_signal = "Indicators mostly positive"
         signal_color = "#047857"
     elif total_score >= 0.4:
-        net_signal = "Moderate Buy"
+        net_signal = "Indicators leaning positive"
         signal_color = "#0284c7"
-    elif total_score <= -2.5 and final_confidence >= 70:
-        net_signal = "Strong Sell"
-        signal_color = "#dc2626"
     elif total_score <= -1.2:
-        net_signal = "Cautious / Reduce"
+        net_signal = "Indicators mostly negative"
         signal_color = "#ea580c"
     elif total_score <= -0.4:
-        net_signal = "Moderate Caution"
+        net_signal = "Indicators leaning negative"
         signal_color = "#d97706"
     else:
-        net_signal = "Neutral / Hold"
+        net_signal = "Indicators mixed"
         signal_color = "#6b7280"
 
     # Agent contribution summaries
@@ -608,13 +571,13 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     if rsi_val and rsi_val > 70:
         risk_factors.append(f"Chart Agent flags overbought RSI ({rsi_val:.1f}), signaling short-term pullback risk.")
     elif rsi_val and rsi_val < 30:
-        risk_factors.append(f"Chart Agent notes deep oversold RSI ({rsi_val:.1f}) — confirm volume before entry.")
+        risk_factors.append(f"Chart Agent notes deeply oversold RSI ({rsi_val:.1f}).")
     if pe_val and pe_val > 50:
         risk_factors.append(f"Fundamental Agent warns of rich valuation at {pe_val:.1f}x trailing P/E.")
     if bear_count > bull_count:
         risk_factors.append(f"News Agent reports {bear_count} negative headlines creating near-term sentiment friction.")
     if regime_name in ["Bear Phase", "High Volatility"]:
-        risk_factors.append(f"Market Regime is '{regime_name}', recommending tighter stop-losses.")
+        risk_factors.append(f"Market Regime is '{regime_name}', which historically carries elevated volatility.")
     if not risk_factors:
         risk_factors.append("No immediate high-severity risk factors flagged across active agents.")
 
@@ -623,7 +586,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         f"Explain the multi-agent analysis for Indian stock '{clean_sym}' on NSE.\n\n"
         f"DETERMINISTIC CONSENSUS COMPUTED:\n"
         f"- Net Signal: {net_signal}\n"
-        f"- Confidence Score: {final_confidence}% ({dominant_votes}/4 agents in agreement)\n"
+        f"- Agent agreement: {dominant_votes}/4 agents point the same direction\n"
         f"- Total Score: {total_score:+.2f}\n\n"
         f"AGENT CONTRIBUTIONS:\n"
         f"1. Chart Pattern Agent: Bias '{chart_bias}', RSI={rsi_val}, Signals={', '.join([s['type'] for s in chart_signals[:3]]) or 'None'}\n"
@@ -631,27 +594,14 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         f"3. News Agent: Sentiment '{news_sentiment}', {bull_count} positive headlines vs {bear_count} negative\n"
         f"4. Market Regime Agent: Regime '{regime_name}', Nifty macro context\n\n"
         f"TASK:\n"
-        f"Write a sharp 3-4 sentence cross-referenced synthesis explaining why the Net Signal is '{net_signal}' at {final_confidence}% confidence.\n"
+        f"Write a sharp 3-4 sentence cross-referenced synthesis explaining why the indicator reading is '{net_signal}'. Do not recommend buying, selling or holding.\n"
         f"Explicitly cite each agent's contribution (e.g. 'Chart Agent flags...', 'Fundamental Agent confirms...', 'News Agent observes...', 'Regime Agent provides context...').\n"
         f"Do not invent any numbers; use the exact metrics provided above."
     )
 
     ai_synthesis = await _groq_chat(
         groq_prompt,
-        system="You are the InvestEdge Multi-Agent Orchestrator explaining cross-referenced financial signals on Indian stocks."
-    )
-
-    if not ai_synthesis:
-        ai_synthesis = (
-            f"Chart Agent flags {chart_bias} bias with RSI at {rsi_val or 'neutral'}. "
-            f"Fundamental Agent evaluates {fund_bias} outlook with {f'{upside_pct:+.1f}% target upside' if upside_pct is not None else 'fair valuation'}. "
-            f"News Agent reports {news_sentiment} sentiment across recent headlines, while Market Regime Agent notes Nifty in '{regime_name}'. "
-            f"Net orchestrated signal: {net_signal} ({final_confidence}% confidence)."
-        )
-
-    actionable_takeaway = (
-        f"In the current {regime_name} regime, {clean_sym} displays {net_signal.lower()} consensus. "
-        f"{'Consider scaled entry with stop-loss below key support.' if 'Buy' in net_signal else 'Exercise caution and protect capital.'}"
+        system="You explain cross-referenced indicator data on Indian stocks neutrally for research and education. Never give buy/sell advice."
     )
 
     return {
@@ -659,19 +609,17 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         "display": clean_sym,
         "net_signal": net_signal,
         "signal_color": signal_color,
-        "confidence": final_confidence,
-        "confidence_breakdown": {
-            "agreement_votes": f"{dominant_votes}/4 Agents",
-            "base_confidence": base_confidence,
-            "adjustments": conf_adj,
+        "agreement": {
+            "agents_agreeing": dominant_votes,
+            "of": 4,
             "total_weighted_score": round(total_score, 2),
-            "dominant_direction": "Bullish" if bull_votes > bear_votes else ("Bearish" if bear_votes > bull_votes else "Neutral"),
+            "dominant_direction": "positive" if bull_votes > bear_votes else ("negative" if bear_votes > bull_votes else "neutral"),
         },
         "synthesis": ai_synthesis,
         "citations": [c.model_dump() for c in rag_citations],
         "vector_rag_active": use_vector_rag,
         "agent_contributions": agent_contributions,
         "risk_factors": risk_factors,
-        "actionable_takeaway": actionable_takeaway,
-        "generated_at": datetime.now().isoformat(),
+        "source": "Yahoo Finance data + rule-based indicators" + (" + LLM commentary" if ai_synthesis else ""),
+        "as_of": datetime.now(timezone.utc).isoformat(),
     }

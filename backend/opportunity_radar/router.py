@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional, Dict
 from fastapi import APIRouter
 
@@ -47,11 +47,6 @@ async def run_radar(filters: Optional[List[str]] = None) -> Dict:
     hot      = [o for o in top50 if o.get("bucket", "").startswith("HOT")]
     warm     = [o for o in top50 if o.get("bucket", "").startswith("WARM")]
 
-    avg_conf = (
-        round(sum(o.get("confidence", 0) for o in top50) / len(top50), 1)
-        if top50 else 0
-    )
-
     return {
         "opportunities": top50,
         "summary": {
@@ -59,17 +54,17 @@ async def run_radar(filters: Optional[List[str]] = None) -> Dict:
             "very_hot": len(very_hot),
             "hot": len(hot),
             "warm": len(warm),
-            "avg_confidence": avg_conf,
-            "strong_buy": len([o for o in top50 if o.get("signal") == "STRONG BUY"]),
-            "buy": len([o for o in top50 if o.get("signal") == "BUY"]),
+            "positive_events": len([o for o in top50 if o.get("event_tone") == "positive"]),
         },
         "top_opportunity": top50[0] if top50 else None,
-        "last_updated": datetime.now().isoformat(),
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "score_note": "Scores are uncalibrated, rule-based activity counts from public events; not predictions or advice.",
         "data_sources": [
             "NSE Block Deals", "NSE Corporate Filings", "NSE Insider Filings",
             "Yahoo Finance", "RBI RSS", "SEBI RSS", "News NLP",
         ],
-        "scan_status": "success",
+        "scan_status": "success" if sources_active else "unavailable",
+        "source": ", ".join(sources_active) if sources_active else "none",
     }
 
 

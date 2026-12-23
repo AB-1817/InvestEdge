@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Disclaimer, { formatAsOf } from "./Disclaimer";
 
 const BACKEND = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const c = (n) => `var(${n})`;
@@ -18,18 +19,17 @@ const ICONS = {
 
 const POPULAR = ["RELIANCE", "HDFCBANK", "INFY", "TCS", "SBIN", "BAJFINANCE", "ICICIBANK", "WIPRO", "TATAMOTORS", "LT", "AXISBANK", "MARUTI"];
 
-function ProbMeter({ prob, color }) {
+function ScoreMeter({ score }) {
   return (
     <div style={{ marginBottom: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <span style={{ fontSize: 12, color: c("--text-muted") }}>Miss</span>
-        <span style={{ fontSize: 12, color: c("--text-muted") }}>Beat</span>
+        <span style={{ fontSize: 12, color: c("--text-muted") }}>0</span>
+        <span style={{ fontSize: 12, color: c("--text-muted") }}>100</span>
       </div>
       <div style={{ height: 12, background: c("--border"), borderRadius: 6, overflow: "hidden", position: "relative" }}>
-        <div style={{ position: "absolute", left: 0, top: 0, height: "100%", width: `${prob}%`, background: `linear-gradient(90deg, #ef4444, #d97706, ${color})`, borderRadius: 6, transition: "width 1s ease" }} />
-        <div style={{ position: "absolute", left: `${prob}%`, top: -4, transform: "translateX(-50%)", width: 4, height: 20, background: "#fff", borderRadius: 2, boxShadow: "0 0 4px rgba(0,0,0,0.3)" }} />
+        <div style={{ position: "absolute", left: 0, top: 0, height: "100%", width: `${score}%`, background: "#047857", borderRadius: 6, transition: "width 1s ease" }} />
       </div>
-      <div style={{ textAlign: "center", marginTop: 8, fontSize: 32, fontWeight: 800, color, fontFamily: "Inter" }}>{prob}%</div>
+      <div style={{ textAlign: "center", marginTop: 8, fontSize: 32, fontWeight: 800, color: c("--text-primary"), fontFamily: "Inter" }}>{score}<span style={{ fontSize: 14, fontWeight: 500, color: c("--text-muted") }}> / 100</span></div>
     </div>
   );
 }
@@ -55,11 +55,12 @@ export default function EarningsPredictor() {
   return (
     <div style={{ height: "100%", overflowY: "auto", padding: "28px 32px", background: c("--bg-base") }}>
       <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, color: c("--text-primary"), marginBottom: 6, display: "flex", alignItems: "center", gap: 10 }}><Icon d={ICONS.chart} size={22} stroke={c("--text-primary")} />Earnings Surprise Predictor</h1>
-        <p style={{ fontSize: 13, color: c("--text-secondary") }}>AI-powered beat/miss probability using price action, volume, news sentiment & analyst data</p>
+        <h1 style={{ fontSize: 26, fontWeight: 700, color: c("--text-primary"), marginBottom: 6, display: "flex", alignItems: "center", gap: 10 }}><Icon d={ICONS.chart} size={22} stroke={c("--text-primary")} />Earnings Setup Analysis</h1>
+        <p style={{ fontSize: 13, color: c("--text-secondary") }}>A rule-based setup score from price action, volume, headline keywords and analyst data. Not a prediction of results.</p>
       </div>
 
       {/* Search */}
+      <Disclaimer style={{ marginBottom: 16 }} />
       <div data-onboarding="earnings-study" style={{ display: "flex", gap: 12, marginBottom: 20 }}>
         <input value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())}
           onKeyDown={e => e.key === "Enter" && predict()}
@@ -70,7 +71,7 @@ export default function EarningsPredictor() {
         />
         <button onClick={() => predict()} disabled={!symbol.trim() || loading}
           style={{ padding: "11px 24px", borderRadius: 10, border: "none", background: "#047857", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 7 }}>
-          <Icon d={ICONS.search} size={15} stroke="#fff" />{loading ? "Predicting…" : "Predict"}
+          <Icon d={ICONS.search} size={15} stroke="#fff" />{loading ? "Analyzing…" : "Analyze"}
         </button>
       </div>
 
@@ -99,12 +100,15 @@ export default function EarningsPredictor() {
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <div style={{ background: c("--bg-elevated"), borderRadius: 16, border: `1px solid ${c("--border")}`, padding: 24 }}>
               <div style={{ fontSize: 20, fontWeight: 700, color: c("--text-primary"), marginBottom: 4 }}>{data.symbol}</div>
-              <div style={{ fontSize: 13, color: c("--text-muted"), marginBottom: 20 }}>Earnings Beat Probability</div>
-              <ProbMeter prob={data.beat_probability} color={data.verdict_color} />
+              <div style={{ fontSize: 13, color: c("--text-muted"), marginBottom: 20 }}>Setup score (uncalibrated heuristic, not a probability)</div>
+              <ScoreMeter score={data.setup_score} />
               <div style={{ textAlign: "center", marginTop: 12 }}>
-                <span style={{ padding: "6px 20px", borderRadius: 20, background: `${data.verdict_color}18`, color: data.verdict_color, fontSize: 14, fontWeight: 700 }}>
+                <span style={{ padding: "6px 20px", borderRadius: 20, background: c("--bg-surface"), border: `1px solid ${c("--border")}`, color: c("--text-primary"), fontSize: 14, fontWeight: 700 }}>
                   {data.verdict}
                 </span>
+              </div>
+              <div style={{ marginTop: 12, fontSize: 11, color: c("--text-muted"), textAlign: "center" }}>
+                Starts at {data.base_score}; adjusted by the factors listed. Source: {data.source} · as of {formatAsOf(data.as_of)}
               </div>
             </div>
 
@@ -112,14 +116,13 @@ export default function EarningsPredictor() {
             <div style={{ background: c("--bg-elevated"), borderRadius: 16, border: `1px solid ${c("--border")}`, padding: 20 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 14, display: "flex", alignItems: "center", gap: 7 }}><Icon d={ICONS.metric} size={14} stroke={c("--text-muted")} />Key Metrics</div>
               {[
-                { label: "RSI", val: data.metrics.rsi },
                 { label: "10-Day Return", val: `${data.metrics.ret_10d >= 0 ? "+" : ""}${data.metrics.ret_10d}%`, color: data.metrics.ret_10d >= 0 ? "#16a34a" : "#ef4444" },
                 { label: "Volume Ratio", val: `${data.metrics.vol_ratio}x` },
-                { label: "News Sentiment", val: data.metrics.news_sentiment, color: data.metrics.news_sentiment === "positive" ? "#16a34a" : data.metrics.news_sentiment === "negative" ? "#ef4444" : "#d97706" },
-                { label: "Analyst Rec", val: data.metrics.analyst_rec?.replace("_", " ").toUpperCase() || "—" },
-                { label: "Upside to Target", val: data.metrics.upside_pct != null ? `${data.metrics.upside_pct >= 0 ? "+" : ""}${data.metrics.upside_pct}%` : "—", color: data.metrics.upside_pct >= 0 ? "#16a34a" : "#ef4444" },
+                { label: "Headline keyword tone", val: data.metrics.news_sentiment },
+                { label: "Analyst consensus (Yahoo)", val: data.metrics.rec?.replace("_", " ") || "—" },
+                { label: "Upside to Target", val: data.metrics.upside != null ? `${data.metrics.upside >= 0 ? "+" : ""}${data.metrics.upside}%` : "—", color: data.metrics.upside >= 0 ? "#16a34a" : "#ef4444" },
               ].map((m, i) => (
-                <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: i < 5 ? `1px solid ${c("--border")}` : "none" }}>
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: i < 4 ? `1px solid ${c("--border")}` : "none" }}>
                   <span style={{ fontSize: 12, color: c("--text-muted") }}>{m.label}</span>
                   <span style={{ fontSize: 13, fontWeight: 600, color: m.color || c("--text-primary") }}>{m.val}</span>
                 </div>
@@ -131,16 +134,16 @@ export default function EarningsPredictor() {
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             {/* Factors */}
             <div style={{ background: c("--bg-elevated"), borderRadius: 16, border: `1px solid ${c("--border")}`, padding: 24 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: c("--text-primary"), marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}><Icon d={ICONS.signal} size={15} stroke={c("--text-muted")} />Signal Breakdown</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: c("--text-primary"), marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}><Icon d={ICONS.signal} size={15} stroke={c("--text-muted")} />Scoring factors</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {data.factors.map((f, i) => {
-                  const pos = f.impact.startsWith("+");
+                {(data.signals || []).map((f, i) => {
+                  const pos = String(f.pts).startsWith("+");
                   return (
                     <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "12px 16px", borderRadius: 10, background: pos ? "rgba(22,163,74,0.06)" : "rgba(239,68,68,0.06)", borderLeft: `3px solid ${pos ? "#16a34a" : "#ef4444"}` }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: pos ? "#16a34a" : "#ef4444", minWidth: 32 }}>{f.impact}</span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: pos ? "#16a34a" : "#ef4444", minWidth: 32 }}>{f.pts}</span>
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>{f.factor}</div>
-                        <div style={{ fontSize: 12, color: c("--text-muted") }}>{f.detail}</div>
+                        <div style={{ fontSize: 12, color: c("--text-muted") }}>{f.desc}</div>
                       </div>
                     </div>
                   );
@@ -150,13 +153,13 @@ export default function EarningsPredictor() {
 
             {/* AI Analysis */}
             <div style={{ background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)", borderRadius: 16, padding: 24 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}><Icon d={ICONS.robot} size={15} stroke="rgba(255,255,255,0.8)" />AI Earnings Analysis</div>
-              <div style={{ fontSize: 14, color: "#c7d2fe", lineHeight: 1.8 }}>{data.ai_analysis}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}><Icon d={ICONS.robot} size={15} stroke="rgba(255,255,255,0.8)" />AI commentary</div>
+              <div style={{ fontSize: 14, color: "#c7d2fe", lineHeight: 1.8 }}>{data.ai_analysis || "Commentary unavailable."}</div>
             </div>
 
             <button onClick={() => setData(null)}
               style={{ padding: "10px 20px", borderRadius: 8, border: `1px solid ${c("--border")}`, background: c("--bg-elevated"), color: c("--text-secondary"), fontSize: 14, cursor: "pointer", alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 7 }}>
-              <Icon d={ICONS.back} size={15} />Predict Another Stock
+              <Icon d={ICONS.back} size={15} />Analyze Another Stock
             </button>
           </div>
         </div>

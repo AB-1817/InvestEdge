@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import Disclaimer from "./Disclaimer";
 
 const BACKEND = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const c = (n) => `var(${n})`;
@@ -75,23 +76,9 @@ export default function StocksAnalysis() {
     if (e.key === "Enter") handleScout();
   }
 
-  const getSignalType = () => {
-    if (!data?.signals) return "Hold";
-    const pos = data.signals.filter(s => s.sentiment === "positive").length;
-    const caut = data.signals.filter(s => s.sentiment === "caution").length;
-    if (pos >= 5) return "Strong Buy";
-    if (pos >= 3) return "Buy";
-    if (pos >= 1) return "Moderate Buy";
-    if (caut > pos) return "Hold";
-    return "Buy";
-  };
-
-  const signalType = getSignalType();
-  const signalBg =
-    signalType === "Strong Buy" ? "linear-gradient(135deg,#065f46 0%,#047857 100%)" :
-    signalType === "Buy" ? "linear-gradient(135deg,#1e3a5f 0%,#1d4ed8 100%)" :
-    signalType === "Moderate Buy" ? "linear-gradient(135deg,#1e3a5f 0%,#2563eb 100%)" :
-    "linear-gradient(135deg,#374151 0%,#4b5563 100%)";
+  const positiveCount = data?.signals?.filter(s => s.sentiment === "positive").length || 0;
+  const cautionCount = data?.signals?.filter(s => s.sentiment === "caution").length || 0;
+  const signalBg = "linear-gradient(135deg,#374151 0%,#4b5563 100%)";
 
   const positiveSignals = data?.signals?.filter(s => s.sentiment === "positive") || [];
   const cautionSignals  = data?.signals?.filter(s => s.sentiment === "caution")  || [];
@@ -104,9 +91,10 @@ export default function StocksAnalysis() {
           Stocks Analysis
         </h1>
         <p style={{ fontSize: 14, color: c("--text-secondary"), fontFamily: "Inter, sans-serif" }}>
-          AI-driven algorithmic scoring to identify asymmetric risk-reward setups in the NIFTY 500 universe.
+          Rule-based indicators and fundamentals from Yahoo Finance, with AI commentary.
         </p>
       </div>
+      <Disclaimer style={{ marginBottom: 16 }} />
 
       {/* Stock Tabs + Search + Scout */}
       <div data-onboarding="stocks" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 32, flexWrap: "wrap" }}>
@@ -197,20 +185,20 @@ export default function StocksAnalysis() {
 
             {/* Analyst Consensus Card */}
             <div style={{ background: signalBg, borderRadius: 16, padding: "32px", color: "#ffffff" }}>
-              <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 8, fontFamily: "Inter, sans-serif" }}>Analyst Consensus</div>
-              <div style={{ fontSize: 36, fontWeight: 700, marginBottom: 20, fontFamily: "Inter, sans-serif" }}>{signalType}</div>
+              <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 8, fontFamily: "Inter, sans-serif" }}>Indicator summary (Yahoo Finance data)</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 20, fontFamily: "Inter, sans-serif" }}>{positiveCount} positive · {cautionCount} caution</div>
               <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4, fontFamily: "Inter, sans-serif" }}>
-                Based on {data.signals?.length || 0} fundamental signals
+                Counted from {data.signals?.length || 0} rule-based fundamental checks
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 20 }}>
                 <div>
-                  <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 4, fontFamily: "Inter, sans-serif" }}>TARGET PRICE</div>
+                  <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 4, fontFamily: "Inter, sans-serif" }}>ANALYST TARGET (MEAN)</div>
                   <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "Inter, sans-serif" }}>
                     {data.analyst?.target_mean ? `₹${data.analyst.target_mean.toFixed(1)}` : "N/A"}
                   </div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 4, fontFamily: "Inter, sans-serif" }}>UPSIDE</div>
+                  <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 4, fontFamily: "Inter, sans-serif" }}>IMPLIED VS. PRICE</div>
                   <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "Inter, sans-serif" }}>
                     {data.analyst?.upside_pct != null ? `${data.analyst.upside_pct > 0 ? "+" : ""}${data.analyst.upside_pct.toFixed(1)}%` : "N/A"}
                   </div>
@@ -294,7 +282,7 @@ export default function StocksAnalysis() {
                     }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 10 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em", color: "#94a3b8" }}>NET ORCHESTRATED SIGNAL</span>
+                          <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em", color: "#94a3b8" }}>INDICATOR READING</span>
                           <span style={{
                             fontSize: 14, fontWeight: 700, padding: "3px 12px", borderRadius: 6,
                             background: orchestrated.signal_color || "#047857", color: "#fff",
@@ -309,19 +297,22 @@ export default function StocksAnalysis() {
                             fontSize: 12, fontWeight: 600, color: "#38bdf8",
                           }}>
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-                            <span>{orchestrated.confidence}% Confidence</span>
-                            <span style={{ opacity: 0.6 }}>•</span>
-                            <span style={{ fontSize: 11, color: "#cbd5e1" }}>{orchestrated.confidence_breakdown?.agreement_votes}</span>
+                            <span>{orchestrated.agreement?.agents_agreeing}/{orchestrated.agreement?.of} agents agree</span>
                           </div>
                           <span style={{ fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(255,255,255,0.08)", color: "#94a3b8" }}>
-                            Score: {orchestrated.confidence_breakdown?.total_weighted_score > 0 ? "+" : ""}{orchestrated.confidence_breakdown?.total_weighted_score}
+                            Score: {orchestrated.agreement?.total_weighted_score > 0 ? "+" : ""}{orchestrated.agreement?.total_weighted_score}
                           </span>
                         </div>
                       </div>
 
                       <div style={{ fontSize: 13, color: "#e2e8f0", lineHeight: 1.7, fontFamily: "Inter, sans-serif" }}>
-                        {orchestrated.synthesis}
+                        {orchestrated.synthesis || "AI commentary unavailable."}
                       </div>
+                      {orchestrated.as_of && (
+                        <div style={{ marginTop: 10, fontSize: 11, color: "#94a3b8" }}>
+                          {orchestrated.source} · as of {new Date(orchestrated.as_of).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                        </div>
+                      )}
                     </div>
 
                     {/* 4 Agent Contribution Cards */}
@@ -421,15 +412,6 @@ export default function StocksAnalysis() {
                       </div>
                     )}
 
-                    {/* Actionable Takeaway */}
-                    {orchestrated.actionable_takeaway && (
-                      <div style={{ padding: "12px 16px", background: "rgba(4,120,87,0.08)", borderRadius: 10, borderLeft: "3px solid #047857", fontSize: 12, color: c("--text-primary"), fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="2"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
-                        <div>
-                          <strong>Takeaway:</strong> {orchestrated.actionable_takeaway}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
               </>

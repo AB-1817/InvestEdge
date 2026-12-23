@@ -293,38 +293,7 @@ def run_full_ingestion(symbols: Optional[List[str]] = None) -> Dict[str, Any]:
         except Exception as e:
             logger.warning(f"Error ingesting fundamentals for {sym}: {e}")
 
-    # Seed curated news items across active symbols
-    seed_news = [
-        {
-            "symbol": "RELIANCE",
-            "title": "Reliance Industries expands green hydrogen and retail omnichannel infrastructure",
-            "summary": "RIL announces major investments in renewable energy and battery gigafactories in Gujarat, boosting long-term earnings potential.",
-            "source": "LiveMint",
-            "url": "https://livemint.com"
-        },
-        {
-            "symbol": "HDFCBANK",
-            "title": "HDFC Bank reports resilient net interest margin expansion and deposit growth",
-            "summary": "Post-merger integration shows accelerating retail branch mobilization and stable asset quality metrics across loan books.",
-            "source": "Economic Times",
-            "url": "https://economictimes.indiatimes.com"
-        },
-        {
-            "symbol": "TCS",
-            "title": "TCS signs multi-billion dollar enterprise cloud transformation and AI deal",
-            "summary": "Tata Consultancy Services expands BFSI and European enterprise contracts with multi-year deal pipeline in AI automation.",
-            "source": "Moneycontrol",
-            "url": "https://moneycontrol.com"
-        },
-        {
-            "symbol": "INFY",
-            "title": "Infosys raises full-year constant currency revenue guidance on strong large-deal wins",
-            "summary": "Infosys management projects solid margins supported by generative AI platform Topaz and enterprise cloud adoptions.",
-            "source": "Business Standard",
-            "url": "https://business-standard.com"
-        },
-    ]
-    total_news = engine.ingest_unstructured_news(seed_news)
+    total_news = 0  # news ingestion requires a real feed; none is seeded
 
     return {
         "status": "success",

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import LLMMetricsPanel from "./LLMMetricsPanel";
+import Disclaimer from "./Disclaimer";
 
 const BACKEND = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const CHAT_API = `${BACKEND}/api/chat`;
@@ -64,24 +65,25 @@ const TOOLS = [
   },
 ];
 
-const SYSTEM_PROMPT = `You are InvestEdge AI — a sharp, data-driven stock intelligence assistant built for Indian retail investors on NSE/BSE. Built by Team Maharudra for ET AI Hackathon 2026.
+const SYSTEM_PROMPT = `You are InvestEdge AI — a data-driven research assistant for Indian equities (NSE/BSE). You provide facts, metrics and sources for research and education. You never give investment advice or buy/sell/hold recommendations.
 
 You have three tools:
 1. analyze_chart_patterns — technical analysis of any NSE/BSE stock
 2. get_fundamental_opportunity — fundamentals, valuation, analyst targets
 3. analyze_portfolio — portfolio P&L, risk, per-holding signals
 
-ALWAYS use tools for specific stock questions. Never fabricate price data.
+ALWAYS use tools for specific stock questions. Never fabricate price data. If a tool returns "unavailable" or an error, say the data is unavailable; do not estimate it.
 
 Format:
 - **bold** key numbers and signals
 - Bullet points for signal lists
 - Cite exact numbers (RSI, P/E, % targets)
-- End technical responses: "📊 **Verdict:** [Bullish/Bearish/Neutral] — [action]"
-- End fundamental responses: "💡 **Investment Case:** [2 sentence thesis]"
+- End technical responses with a one-line factual summary of which indicators are positive, negative or mixed. No recommendations.
+- End fundamental responses with the key metrics and risks to be aware of. No recommendations.
+- End every answer with: "For research and education only. Not investment advice."
 - Portfolio: 1-line health summary first
 
-Tone: confident, direct, numbers-first. Sharp analyst, not a chatbot.`;
+Tone: neutral, direct, numbers-first.`;
 
 async function callTool(name, input) {
   const endpoints = {
@@ -438,6 +440,7 @@ export default function ChatUI() {
         </div>
       </header>
 
+      <Disclaimer style={{ margin: "8px 40px 0" }} />
       {/* Main Content */}
       <div style={{ flex: 1, overflowY: "auto", padding: "40px 40px 0" }}>
         {messages.length === 0 ? (

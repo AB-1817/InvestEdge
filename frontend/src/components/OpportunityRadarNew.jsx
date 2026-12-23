@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 
+import Disclaimer from "./Disclaimer";
+
 const BACKEND = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const c = (n) => `var(${n})`;
 
@@ -41,16 +43,9 @@ function BucketBadge({ bucket }) {
   );
 }
 
-function ConfBar({ pct }) {
-  const color = pct >= 80 ? "#16a34a" : pct >= 60 ? "#d97706" : "#9ca3af";
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <div style={{ width: 64, height: 6, background: c("--border"), borderRadius: 3, overflow: "hidden" }}>
-        <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: 3 }} />
-      </div>
-      <span style={{ fontSize: 13, fontWeight: 600, color: c("--text-primary"), fontFamily: "Inter, sans-serif" }}>{pct}%</span>
-    </div>
-  );
+function ToneLabel({ tone }) {
+  const label = tone === "positive" ? "Positive event" : tone === "watch" ? "Watch" : "Neutral";
+  return <span style={{ fontSize: 13, fontWeight: 600, color: c("--text-primary"), fontFamily: "Inter, sans-serif" }}>{label}</span>;
 }
 
 function TopOpportunityCard({ top, onAnalyze }) {
@@ -95,12 +90,12 @@ function TopOpportunityCard({ top, onAnalyze }) {
           <div>
             <div style={{ fontSize: 10, color: c("--text-muted"), fontFamily: "Inter, sans-serif", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Score</div>
             <div style={{ fontSize: 22, fontWeight: 700, color: "#047857", fontFamily: "Inter, sans-serif" }}>
-              {top.total_score}<span style={{ fontSize: 13, color: c("--text-muted"), fontWeight: 400 }}>/100</span>
+              {top.total_score}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 10, color: c("--text-muted"), fontFamily: "Inter, sans-serif", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Confidence</div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: c("--text-primary"), fontFamily: "Inter, sans-serif" }}>{top.confidence}%</div>
+            <div style={{ fontSize: 10, color: c("--text-muted"), fontFamily: "Inter, sans-serif", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Event tone</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: c("--text-primary"), fontFamily: "Inter, sans-serif" }}>{top.event_tone || "neutral"}</div>
           </div>
         </div>
 
@@ -161,7 +156,7 @@ function DetailModal({ opp, onClose }) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 20 }}>
           {[
             { label: "Score", value: opp.total_score },
-            { label: "Confidence", value: `${opp.confidence}%` },
+            { label: "Event tone", value: opp.event_tone || "neutral" },
             { label: "Impact", value: opp.impact },
           ].map((m, i) => (
             <div key={i} style={{ background: c("--bg-surface"), borderRadius: 10, padding: "12px 14px", border: `1px solid ${c("--border")}` }}>
@@ -214,7 +209,7 @@ export default function OpportunityRadarNew() {
   const fetchData = useCallback(async (filter = activeFilter) => {
     setLoading(true); setError(null);
     try {
-      const url = filter ? `${BACKEND}/api/radar?filters=${filter}` : `${BACKEND}/api/radar`;
+      const url = filter ? `${BACKEND}/api/radar?sources=${filter}` : `${BACKEND}/api/radar`;
       const res = await fetch(url);
       if (!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
       setData(await res.json());
@@ -242,11 +237,11 @@ export default function OpportunityRadarNew() {
   const opps    = data?.opportunities || [];
   const summary = data?.summary || {};
   const top     = data?.top_opportunity;
-  const avgConf = summary.avg_confidence || 0;
-  const confBarW = Math.min(100, avgConf);
 
   return (
     <div style={{ height: "100%", overflowY: "auto", background: c("--bg-base"), fontFamily: "Inter, sans-serif" }}>
+      <Disclaimer style={{ margin: "12px 16px 0" }} />
+      {data?.score_note && <div style={{ fontSize: 11, color: c("--text-muted"), padding: "6px 18px" }}>{data.score_note}</div>}
 
       {/* Summary Cards */}
       <div data-onboarding="radar" style={{ padding: "28px 32px 0" }}>
@@ -267,17 +262,13 @@ export default function OpportunityRadarNew() {
             <div style={{ fontSize: 11, color: c("--text-muted"), textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 10 }}>Very Hot Signals</div>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <span style={{ fontSize: 40, fontWeight: 800, color: c("--text-primary"), lineHeight: 1 }}>{summary.very_hot ?? "—"}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#dc2626", background: "rgba(220,38,38,0.1)", padding: "3px 10px", borderRadius: 20, border: "1px solid rgba(220,38,38,0.3)" }}>Active Alert</span>
             </div>
           </div>
 
           <div style={{ padding: "24px 28px", borderRight: `1px solid ${c("--border")}` }}>
-            <div style={{ fontSize: 11, color: c("--text-muted"), textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 10 }}>Avg. Confidence</div>
+            <div style={{ fontSize: 11, color: c("--text-muted"), textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 10 }}>Positive events</div>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <span style={{ fontSize: 40, fontWeight: 800, color: c("--text-primary"), lineHeight: 1 }}>{avgConf ? `${avgConf}%` : "—"}</span>
-              <div style={{ width: 60, height: 8, background: c("--border"), borderRadius: 4, overflow: "hidden" }}>
-                <div style={{ width: `${confBarW}%`, height: "100%", background: "#047857", borderRadius: 4 }} />
-              </div>
+              <span style={{ fontSize: 40, fontWeight: 800, color: c("--text-primary"), lineHeight: 1 }}>{summary.positive_events ?? "—"}</span>
             </div>
           </div>
 
@@ -351,7 +342,7 @@ export default function OpportunityRadarNew() {
                     <div style={{ fontSize: 18, fontWeight: 700, color: "#047857" }}>{opp.total_score}</div>
                     <BucketBadge bucket={opp.bucket} />
                     <div style={{ fontSize: 13, color: tm.color, fontWeight: 600 }}>{tm.label}</div>
-                    <ConfBar pct={opp.confidence} />
+                    <ToneLabel tone={opp.event_tone} />
                   </div>
                 );
               })}
