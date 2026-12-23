@@ -65,8 +65,13 @@ def test_rag_v2_input_validation_and_size_limits():
     assert res_sym.status_code == 422
 
 
-def test_v2_rate_limiting_enforcement():
+def test_v2_rate_limiting_enforcement(monkeypatch):
     """Verifies that rapid requests to /api/v2/agent/query are throttled with 429."""
+    from config import reset_settings_cache
+    from llm_budget import set_budget
+    monkeypatch.setenv("DAILY_LLM_TOKEN_BUDGET", "100000000")  # isolate the request-rate limiter from the token budget
+    reset_settings_cache()
+    set_budget(None)
     import agents_v2.routes
     
     # Mock execute so agent route responds instantly

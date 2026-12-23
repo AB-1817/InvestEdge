@@ -15,10 +15,12 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from auth import AuthUser, current_user
 from config import get_settings
+from llm_budget import get_budget
 from tool_args import ChartArgs, FundamentalArgs, PortfolioArgs
 
 logger = logging.getLogger("investedge.chat")
@@ -120,24 +122,27 @@ class ChatRequest(BaseModel):
 
 class ConversationStore:
     def __init__(self, max_items: int = MAX_CONVERSATIONS, ttl: float = CONVERSATION_TTL_SECONDS):
-        self._items: "OrderedDict[str, Tuple[float, List[Dict[str, str]]]]" = OrderedDict()
+        self._items: "OrderedDict[str, Tuple[float, List[Dict[str, str]], str]]" = OrderedDict()
         self._max = max_items
         self._ttl = ttl
 
     def _evict(self) -> None:
         now = time.time()
-        for k in [k for k, (ts, _) in self._items.items() if now - ts > self._ttl]:
+        for k in [k for k, (ts, _, _o) in self._items.items() if now - ts > self._ttl]:
             del self._items[k]
         while len(self._items) > self._max:
             self._items.popitem(last=False)
 
-    def get(self, cid: str) -> List[Dict[str, str]]:
+    def get(self, cid: str, owner: str) -> Optional[List[Dict[str, str]]]:
+        """History for this owner; [] if new; None if the id belongs to someone else."""
         self._evict()
         entry = self._items.get(cid)
-        return list(entry[1]) if entry else []
+        if entry is None:
+            return []
+        return list(entry[1]) if entry[2] == owner else None
 
-    def put(self, cid: str, history: List[Dict[str, str]]) -> None:
-        self._items[cid] = (time.time(), history[-MAX_HISTORY_MESSAGES:])
+    def put(self, cid: str, history: List[Dict[str, str]], owner: str) -> None:
+        self._items[cid] = (time.time(), history[-MAX_HISTORY_MESSAGES:], owner)
         self._items.move_to_end(cid)
         self._evict()
 
@@ -250,11 +255,14 @@ def _for_llm(result: Dict[str, Any]) -> str:
 
 
 @router.post("/chat")
-async def chat(req: ChatRequest):
+async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(current_user)):
     get_server_groq_key()
     cid = req.conversation_id or uuid.uuid4().hex
     trace_id = f"trace_{uuid.uuid4().hex[:16]}"
-    history = conversations.get(cid)
+    history = conversations.get(cid, user.id)
+    if history is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    tokens_used = 0
     history.append({"role": "user", "content": req.message})
 
     messages: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
@@ -264,6 +272,7 @@ async def chat(req: ChatRequest):
 
     for _ in range(MAX_TOOL_TURNS):
         data = await _call_groq(messages, trace_id)
+        tokens_used += int((data.get("usage") or {}).get("total_tokens") or 0)
         choice = (data.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
         reply = msg.get("content") or ""
@@ -286,7 +295,11 @@ async def chat(req: ChatRequest):
         raise HTTPException(status_code=502, detail="LLM returned an empty response.")
 
     history.append({"role": "assistant", "content": reply})
-    conversations.put(cid, history)
+    conversations.put(cid, history, user.id)
+    charged = request.scope.get("state", {}).get("llm_charged")
+    if charged is not None and tokens_used:
+        get_budget().settle(user.id, charged, tokens_used)
+        request.scope["state"]["llm_charged"] = tokens_used
     return {
         "conversation_id": cid,
         "trace_id": trace_id,
@@ -294,6 +307,6 @@ async def chat(req: ChatRequest):
         "charts": charts,
         "tools_used": tools_used,
         "disclaimer": DISCLAIMER,
-        "source": "LLM (Groq) + Yahoo Finance data",
+        "source": "LLM (Groq) with InvestEdge market-data tools",
         "as_of": datetime.now(timezone.utc).isoformat(),
     }

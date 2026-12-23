@@ -1,4 +1,6 @@
 import { useState, Component, createContext, useContext, useEffect } from "react";
+import Login from "./components/Login.jsx";
+import { supabase, installAuthFetch } from "./auth.js";
 import Sidebar from "./components/Sidebar.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import ChatUI from "./components/ChatUI.jsx";
@@ -64,17 +66,30 @@ const VIEWS = {
   trackrecord: SignalTrackRecord,
 };
 
+installAuthFetch();
+
 export default function App() {
+  const [session, setSession] = useState(undefined);
   const [view, setView] = useState("home");
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const user = { name: "Investor", email: "investor@investedge.in" };
+  const user = session ? { name: session.user.email.split("@")[0], email: session.user.email } : null;
+
+  useEffect(() => {
+    if (!supabase) { setSession(null); return; }
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
   const View = VIEWS[view] || Dashboard;
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
     localStorage.setItem("theme", dark ? "dark" : "light");
   }, [dark]);
+
+  if (session === undefined) return null;
+  if (!session) return <Login />;
 
   return (
     <ThemeContext.Provider value={{ dark, toggle: () => setDark(d => !d) }}>
@@ -85,6 +100,7 @@ export default function App() {
           user={user}
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen(o => !o)}
+          onSignOut={() => supabase && supabase.auth.signOut()}
         />
         <main className="main-content">
           <ErrorBoundary key={view}>

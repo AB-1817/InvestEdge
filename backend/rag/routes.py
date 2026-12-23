@@ -1,13 +1,12 @@
 """
 FastAPI Routes for InvestEdge Vector RAG (/api/v2/rag).
 """
-import hmac
 import logging
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Header, Request, Depends
 from pydantic import BaseModel, Field
 
-from config import get_settings
+from auth import AuthUser, admin_user
 from symbols import Symbol
 
 from .retriever import Retriever, Citation
@@ -38,22 +37,6 @@ class RAGIngestRequest(BaseModel):
     symbols: Optional[List[str]] = Field(default=None, max_length=50, description="List of symbols to ingest (defaults to top NSE symbols)")
 
 
-def verify_admin_token(
-    x_admin_token: Optional[str] = Header(None, alias="X-Admin-Token"),
-    authorization: Optional[str] = Header(None)
-):
-    """Interim shared-token guard for ingestion; replaced by role-based auth with user accounts."""
-    expected = get_settings().rag_admin_token
-    if not expected:
-        raise HTTPException(status_code=503, detail="Ingestion is disabled: RAG_ADMIN_TOKEN is not configured.")
-    received = x_admin_token
-    if not received and authorization and authorization.startswith("Bearer "):
-        received = authorization[len("Bearer "):].strip()
-    if not received or not hmac.compare_digest(received.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Unauthorized: Invalid or missing admin token.")
-    return True
-
-
 @router.post("/query", response_model=RAGQueryResponse)
 async def query_rag_endpoint(req: RAGQueryRequest):
     """
@@ -80,11 +63,11 @@ async def query_rag_endpoint(req: RAGQueryRequest):
 @router.post("/ingest")
 async def ingest_documents_endpoint(
     req: Optional[RAGIngestRequest] = None,
-    authenticated: bool = Depends(verify_admin_token)
+    admin: AuthUser = Depends(admin_user)
 ):
     """
     Ingestion endpoint for populating the Chroma vector store.
-    Rate-limited and protected by RAG_ADMIN_TOKEN.
+    Admin only (Supabase app_metadata.role == "admin").
     """
     symbols = req.symbols if req else None
     try:

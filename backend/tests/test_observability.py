@@ -28,7 +28,10 @@ from backend.observability.session import (
 )
 from backend.observability.tracer import get_tracer, NullTrace
 
+from testing_auth import make_token  # noqa: E402
+
 client = TestClient(app)
+ADMIN = {"Authorization": "Bearer " + make_token(admin=True, exp_in=6 * 3600)}
 
 
 def test_pricing_table_and_cost_estimation():
@@ -176,7 +179,7 @@ def test_session_token_budget_enforcement():
 
 def test_api_v2_metrics_summary_endpoint():
     """Verifies GET /api/v2/metrics/llm endpoint returns expected schema."""
-    res = client.get("/api/v2/metrics/llm?hours=24")
+    res = client.get("/api/v2/metrics/llm?hours=24", headers=ADMIN)
     assert res.status_code == 200
     data = res.json()
     assert "period_hours" in data
@@ -192,7 +195,7 @@ def test_api_v2_metrics_summary_endpoint():
 
 def test_api_v2_metrics_recent_endpoint():
     """Verifies GET /api/v2/metrics/llm/recent endpoint returns list of recent calls."""
-    res = client.get("/api/v2/metrics/llm/recent?limit=10")
+    res = client.get("/api/v2/metrics/llm/recent?limit=10", headers=ADMIN)
     assert res.status_code == 200
     data = res.json()
     assert "count" in data

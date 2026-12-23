@@ -91,3 +91,50 @@ def _block_network(monkeypatch):
         return real_connect(self, address)
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
+
+
+# ── Auth: tests sign their own Supabase-style JWTs with a throwaway RSA key ──
+from cryptography.fernet import Fernet
+
+from testing_auth import _RSA, TEST_SUPABASE_URL, make_token
+
+import auth as _auth
+import broker_tokens as _broker
+import llm_budget as _budget
+from config import reset_settings_cache
+
+@pytest.fixture(name="make_token")
+def _make_token_fixture():
+    return make_token
+
+
+@pytest.fixture(autouse=True)
+def _auth_setup(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", TEST_SUPABASE_URL)
+    monkeypatch.setenv("BROKER_TOKEN_KEY", Fernet.generate_key().decode())
+    monkeypatch.delenv("SUPABASE_JWT_SECRET", raising=False)
+    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
+    monkeypatch.setenv("DAILY_LLM_TOKEN_BUDGET", "50000")
+    reset_settings_cache()
+    _auth.set_key_resolver(lambda token, alg: _RSA.public_key())
+    _budget.set_budget(None)
+    _broker.set_broker_service(None)
+    yield
+    _auth.set_key_resolver(None)
+    _budget.set_budget(None)
+    _broker.set_broker_service(None)
+    reset_settings_cache()
+
+
+# Every TestClient carries a default regular-user token. Send {"Authorization": ""} to go anonymous.
+from starlette.testclient import TestClient as _TC
+
+_orig_init = _TC.__init__
+
+
+def _init(self, *a, **kw):
+    _orig_init(self, *a, **kw)
+    self.headers.setdefault("Authorization", f"Bearer {make_token(exp_in=6 * 3600)}")
+
+
+_TC.__init__ = _init

@@ -19,10 +19,19 @@ class Settings(BaseSettings):
     chat_model: str = Field(default="llama-3.3-70b-versatile", alias="CHAT_MODEL")
     chat_max_tokens: int = Field(default=1024, ge=64, le=1024, alias="CHAT_MAX_TOKENS")
     cors_origins: Optional[str] = Field(default=None, alias="CORS_ORIGINS")
-    rag_admin_token: Optional[str] = Field(default=None, alias="RAG_ADMIN_TOKEN")
     redis_url: Optional[str] = Field(default=None, alias="REDIS_URL")
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5, alias="TRUSTED_PROXY_HOPS")
     max_body_bytes: int = Field(default=1_048_576, alias="MAX_BODY_BYTES")
+
+    # Auth (Supabase) and per-user features
+    supabase_url: Optional[str] = Field(default=None, alias="SUPABASE_URL")
+    supabase_anon_key: Optional[str] = Field(default=None, alias="SUPABASE_ANON_KEY")
+    supabase_jwt_secret: Optional[str] = Field(default=None, alias="SUPABASE_JWT_SECRET")  # legacy HS256 projects only
+    broker_token_key: Optional[str] = Field(default=None, alias="BROKER_TOKEN_KEY")  # Fernet key
+    daily_llm_token_budget: int = Field(default=50_000, ge=0, alias="DAILY_LLM_TOKEN_BUDGET")
+    upstox_client_id: Optional[str] = Field(default=None, alias="UPSTOX_CLIENT_ID")
+    upstox_client_secret: Optional[str] = Field(default=None, alias="UPSTOX_CLIENT_SECRET")
+    upstox_redirect_uri: Optional[str] = Field(default=None, alias="UPSTOX_REDIRECT_URI")
 
     # Market data providers (see backend/data/LICENSING.md)
     upstox_access_token: Optional[str] = Field(default=None, alias="UPSTOX_ACCESS_TOKEN")
@@ -70,6 +79,10 @@ def validate_for_startup(settings: Optional[Settings] = None) -> None:
             missing.append("CORS_ORIGINS")
         if not s.redis_url:
             missing.append("REDIS_URL")
+        for name, val in (("SUPABASE_URL", s.supabase_url), ("SUPABASE_ANON_KEY", s.supabase_anon_key),
+                          ("BROKER_TOKEN_KEY", s.broker_token_key)):
+            if not val:
+                missing.append(name)
         if not (s.upstox_configured or s.angel_configured):
             missing.append("UPSTOX_ACCESS_TOKEN (or ANGEL_API_KEY/ANGEL_CLIENT_CODE/ANGEL_PIN/ANGEL_TOTP_SECRET)")
         if missing:
@@ -85,8 +98,10 @@ def validate_for_startup(settings: Optional[Settings] = None) -> None:
                            "not licensed for redistribution).")
         else:
             logger.warning("No market-data provider configured and ALLOW_YFINANCE=false: market data will be unavailable.")
-    if not s.rag_admin_token:
-        logger.warning("RAG_ADMIN_TOKEN is not set: the ingestion endpoint is disabled.")
+    if not s.supabase_url:
+        logger.warning("SUPABASE_URL is not set: every protected endpoint will answer 503 (authentication unavailable).")
+    if not s.broker_token_key:
+        logger.warning("BROKER_TOKEN_KEY is not set: storing broker tokens is disabled.")
 
 
 def testing() -> bool:

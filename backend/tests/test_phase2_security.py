@@ -81,24 +81,6 @@ def test_chat_keeps_conversation_by_id(monkeypatch):
     assert roles == ["system", "user", "assistant", "user"]
 
 
-# ── RAG admin ─────────────────────────────────────────────────────────────────
-
-def test_ingest_disabled_without_configured_token(monkeypatch):
-    monkeypatch.delenv("RAG_ADMIN_TOKEN", raising=False)
-    monkeypatch.setattr("config.Settings.model_config", {**Settings.model_config, "env_file": None})
-    reset_settings_cache()
-    res = client.post("/api/v2/rag/ingest", headers={"X-Admin-Token": "investedge-admin-secret"})
-    assert res.status_code == 503
-
-
-def test_ingest_token_checked(monkeypatch):
-    monkeypatch.setenv("RAG_ADMIN_TOKEN", "s3cret-token")
-    reset_settings_cache()
-    monkeypatch.setattr("rag.routes.run_full_ingestion", lambda symbols=None: {"status": "success"})
-    assert client.post("/api/v2/rag/ingest", headers={"X-Admin-Token": "wrong"}).status_code == 401
-    assert client.post("/api/v2/rag/ingest", headers={"X-Admin-Token": "s3cret-token"}).status_code == 200
-
-
 # ── Rate limiting ─────────────────────────────────────────────────────────────
 
 class _Req:
@@ -235,12 +217,13 @@ def test_invalid_symbol_body_rejected():
 
 
 def test_production_requires_config(monkeypatch):
-    for var in ("GROQ_API_KEY", "GROQ_API_KEY_2", "CORS_ORIGINS", "REDIS_URL", "UPSTOX_ACCESS_TOKEN"):
+    for var in ("GROQ_API_KEY", "GROQ_API_KEY_2", "CORS_ORIGINS", "REDIS_URL", "UPSTOX_ACCESS_TOKEN", "SUPABASE_URL", "SUPABASE_ANON_KEY", "BROKER_TOKEN_KEY"):
         monkeypatch.delenv(var, raising=False)
     s = Settings(ENVIRONMENT="production", _env_file=None)
     with pytest.raises(RuntimeError) as e:
         validate_for_startup(s)
-    for name in ("GROQ_API_KEY", "CORS_ORIGINS", "REDIS_URL", "UPSTOX_ACCESS_TOKEN"):
+    for name in ("GROQ_API_KEY", "CORS_ORIGINS", "REDIS_URL", "UPSTOX_ACCESS_TOKEN", "SUPABASE_URL", "BROKER_TOKEN_KEY"):
         assert name in str(e.value)
-    ok = Settings(ENVIRONMENT="production", GROQ_API_KEY="k", CORS_ORIGINS="https://x.y", REDIS_URL="redis://r", UPSTOX_ACCESS_TOKEN="t", _env_file=None)
+    ok = Settings(ENVIRONMENT="production", GROQ_API_KEY="k", CORS_ORIGINS="https://x.y", REDIS_URL="redis://r", UPSTOX_ACCESS_TOKEN="t",
+                    SUPABASE_URL="https://x.supabase.co", SUPABASE_ANON_KEY="a", BROKER_TOKEN_KEY="k", _env_file=None)
     validate_for_startup(ok)

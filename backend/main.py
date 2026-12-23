@@ -67,6 +67,8 @@ from rate_limiter import RateLimitMiddleware
 from security import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from config import get_settings, validate_for_startup, testing
 from symbols import Symbol, validate_symbol
+from auth import AuthMiddleware
+from routes_me import router as me_router
 from contextlib import asynccontextmanager
 
 def get_cors_origins() -> list:
@@ -137,6 +139,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 app.add_middleware(RateLimitMiddleware)
+app.add_middleware(AuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
@@ -149,6 +152,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(backtest_router)
 app.include_router(chat_router)
+app.include_router(me_router)
 app.include_router(track_record_router)
 
 from rag.routes import router as rag_router

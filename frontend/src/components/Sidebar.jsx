@@ -19,7 +19,7 @@ const NAV_INNOVATION = [
 
 const INNOVATION_IDS = new Set(NAV_INNOVATION.map(n => n.id));
 
-export default function Sidebar({ active, onNav, user, isOpen, onToggle }) {
+export default function Sidebar({ active, onNav, user, isOpen, onToggle, onSignOut }) {
   const { dark, toggle } = useContext(ThemeContext);
   const [innovOpen, setInnovOpen] = useState(() => INNOVATION_IDS.has(active));
 
@@ -218,7 +218,7 @@ export default function Sidebar({ active, onNav, user, isOpen, onToggle }) {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text-primary)", fontFamily: "Inter, sans-serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user?.name || "Investor"}</div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "Inter, sans-serif" }}>PRO PLAN</div>
+              <button type="button" onClick={onSignOut} style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "Inter, sans-serif", background: "none", border: "none", padding: 0, cursor: "pointer", textDecoration: "underline" }}>Sign out</button>
             </div>
 
           </div>

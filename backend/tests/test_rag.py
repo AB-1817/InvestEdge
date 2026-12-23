@@ -181,30 +181,15 @@ def test_api_v2_rag_query_with_mock_llm(monkeypatch):
     assert data["query"] == payload["query"]
 
 
-def test_api_v2_rag_ingest_auth_enforcement(monkeypatch):
-    """Verifies that POST /api/v2/rag/ingest enforces RAG_ADMIN_TOKEN authentication."""
-    monkeypatch.setenv("RAG_ADMIN_TOKEN", "secret-token-xyz")
-    from config import reset_settings_cache
-    reset_settings_cache()
+def test_api_v2_rag_ingest_requires_admin_role():
+    """POST /api/v2/rag/ingest: anonymous 401, regular user 403, admin 200."""
+    from testing_auth import make_token
 
-    # 1. Unauthorized without token
-    res_unauth = client.post("/api/v2/rag/ingest", json={"symbols": ["TCS"]})
-    assert res_unauth.status_code == 401
-
-    # 2. Unauthorized with invalid token
-    res_bad = client.post(
-        "/api/v2/rag/ingest",
-        json={"symbols": ["TCS"]},
-        headers={"X-Admin-Token": "wrong-token"}
-    )
-    assert res_bad.status_code == 401
-
-    # 3. Authorized with valid token
+    body = {"symbols": ["TCS"]}
+    assert client.post("/api/v2/rag/ingest", json=body, headers={"Authorization": ""}).status_code == 401
+    assert client.post("/api/v2/rag/ingest", json=body).status_code == 403   # default test user is not admin
+    admin = {"Authorization": "Bearer " + make_token(admin=True)}
     with patch("backend.rag.routes.run_full_ingestion", return_value={"status": "success", "count": 10}):
-        res_ok = client.post(
-            "/api/v2/rag/ingest",
-            json={"symbols": ["TCS"]},
-            headers={"X-Admin-Token": "secret-token-xyz"}
-        )
+        res_ok = client.post("/api/v2/rag/ingest", json=body, headers=admin)
         assert res_ok.status_code == 200
         assert res_ok.json()["status"] == "success"
