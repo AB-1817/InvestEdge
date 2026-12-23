@@ -14,21 +14,30 @@ export default function Disclaimer({ style }: { style?: CSSProperties }) {
     <div
       role="note"
       style={{
-        fontSize: 11,
+        display: "flex",
+        gap: 10,
+        alignItems: "flex-start",
+        fontSize: 13,
         lineHeight: 1.5,
-        color: "var(--text-muted)",
-        fontFamily: "Inter, sans-serif",
-        padding: "8px 12px",
-        border: "1px solid var(--border)",
-        borderRadius: 8,
-        background: "var(--bg-surface)",
+        color: "var(--muted)",
+        padding: "10px 14px",
+        borderRadius: 12,
+        background: "var(--surface-soft)",
         ...style,
       }}
     >
-      {DISCLAIMER_TEXT}{" "}
-      {LEGAL_LINKS.map(([href, label]) => (
-        <a key={href} href={href} style={{ color: "inherit", marginRight: 8 }}>{label}</a>
-      ))}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5M12 8h.01" />
+      </svg>
+      <span>
+        {DISCLAIMER_TEXT}{" "}
+        {LEGAL_LINKS.map(([href, label]) => (
+          <a key={href} href={href} style={{ color: "inherit", marginRight: 10, textUnderlineOffset: 3 }}>
+            {label}
+          </a>
+        ))}
+      </span>
     </div>
   );
 }

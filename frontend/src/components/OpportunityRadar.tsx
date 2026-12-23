@@ -111,7 +111,7 @@ export default function OpportunityRadar() {
 
   return (
     <div className={s.page} data-onboarding="radar">
-      <h1 style={{ fontSize: 26, marginBottom: 6 }}>Opportunity Radar</h1>
+      <h1 className="page-title">Opportunity Radar</h1>
       <p className={s.lead}>
         What listed companies have just told the exchange: results, board meetings, buybacks, dividends, deals and more. Each item links to the
         filing. The type is a description of the filing, not a view on the stock.

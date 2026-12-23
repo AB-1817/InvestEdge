@@ -10,7 +10,7 @@
 - **Broker connection (optional).** If you connect a broker, we store its access token encrypted. The app has no screen for this yet; connecting and removing a broker is done through the API, and you can ask us to remove it by email. Purpose: fetch your data from that broker.
 - **Usage records.** For each AI call: your user ID, the endpoint, the model, token counts, latency, cost estimate and any error message. These do not contain your message text. Purpose: enforce daily usage budgets and monitor reliability.
 - **Technical data.** Request logs with a request ID. Your IP address is used for rate limiting and held in short-lived counters.
-- **Browser storage.** Your sign-in session, your light/dark choice and whether you finished the product tour are kept in your browser's local storage. We do not use advertising or analytics cookies or trackers. The page loads fonts from Google Fonts, so Google receives your IP address and browser details when the page loads.
+- **Browser storage.** Your sign-in session, your light/dark choice and whether you finished the product tour are kept in your browser's local storage. We do not use advertising or analytics cookies or trackers. Fonts are served with the app itself, not from a third-party font service.
 
 We do not sell personal data.
 
@@ -20,7 +20,6 @@ We do not sell personal data.
 - **Groq** (AI model provider) receives your message and the market context needed to answer it. If the operator has configured a fallback, **Google** (Gemini API) may receive them instead when Groq is unavailable. Do not enter information you would not want sent to an AI provider.
 - **Cloud hosting providers** run the service and store its database.
 - **Error monitoring** (Sentry) and tracing are used only if the operator switches them on. Request bodies, cookies, query strings and user details are removed before an event is sent.
-- **Google Fonts** serves the typefaces used by the app.
 - **Market-data providers** receive the stock symbols needed to answer a request, not your identity.
 
 Some of these providers are outside India, so your data may be transferred abroad.

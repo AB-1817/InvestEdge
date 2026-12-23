@@ -17,7 +17,7 @@ function drawEquity(canvas: HTMLCanvasElement, data: BacktestResult["equity_curv
   if (!ctx || data.length < 2) return;
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = "#0a0f1e";
+  ctx.fillStyle = "#0a0b0d";
   ctx.fillRect(0, 0, W, H);
   const pL = 60, pR = 30, pT = 30, pB = 40;
   const cw = W - pL - pR, ch = H - pT - pB;
@@ -29,7 +29,7 @@ function drawEquity(canvas: HTMLCanvasElement, data: BacktestResult["equity_curv
   const Y = (v: number) => pT + (1 - (v - minV) / span) * ch;
 
   ctx.strokeStyle = "rgba(148,163,184,0.15)";
-  ctx.fillStyle = "#94a3b8";
+  ctx.fillStyle = "#7c828a";
   ctx.font = "10px Inter, sans-serif";
   ctx.textAlign = "right";
   ctx.lineWidth = 1;
@@ -43,12 +43,12 @@ function drawEquity(canvas: HTMLCanvasElement, data: BacktestResult["equity_curv
     ctx.beginPath();
     data.forEach((pt, i) => (i === 0 ? ctx.moveTo(X(i), Y(pt[key])) : ctx.lineTo(X(i), Y(pt[key]))));
   };
-  ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = "#1652f0"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
   line("benchmark_equity"); ctx.stroke(); ctx.setLineDash([]);
-  ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#0a7c4a"; ctx.lineWidth = 2.5;
   line("strategy_equity"); ctx.stroke();
 
-  ctx.fillStyle = "#94a3b8"; ctx.textAlign = "center";
+  ctx.fillStyle = "#7c828a"; ctx.textAlign = "center";
   const step = Math.max(1, Math.floor(data.length / 5));
   for (let i = 0; i < data.length; i += step) ctx.fillText(data[i]!.date, X(i), H - 15);
 }
@@ -123,8 +123,8 @@ function Results({ result }: { result: BacktestResult }) {
       {tab === "equity" ? (
         <div className={s.panel}>
           <div style={{ fontWeight: 700, marginBottom: 12, color: "var(--text-primary)" }}>
-            Portfolio growth vs benchmark <span style={{ fontSize: 12, fontWeight: 500, color: "#22c55e" }}>— Strategy</span>{" "}
-            <span style={{ fontSize: 12, fontWeight: 500, color: "#3b82f6" }}>-- Nifty 50</span>
+            Portfolio growth vs benchmark <span style={{ fontSize: 12, fontWeight: 500, color: "var(--up)" }}>— Strategy</span>{" "}
+            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--primary)" }}>-- Nifty 50</span>
           </div>
           <canvas
             ref={canvasRef}
@@ -208,8 +208,8 @@ export default function BacktestEngine() {
 
   return (
     <div className={s.page}>
-      <h1 style={{ fontSize: 26, fontWeight: 700, color: "var(--text-primary)", marginBottom: 6 }}>Strategy backtester</h1>
-      <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 24 }}>
+      <h1 className="page-title">Strategy backtester</h1>
+      <p className="page-lead" style={{ marginBottom: 24 }}>
         Historical simulation with entry at the next session's open and flat fee/slippage assumptions. Past results do not indicate future returns.
       </p>
 

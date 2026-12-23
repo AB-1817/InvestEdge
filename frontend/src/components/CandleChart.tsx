@@ -18,7 +18,7 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
     const cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
 
     // Background
-    ctx.fillStyle = "#0f1117"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#0a0b0d"; ctx.fillRect(0, 0, W, H);
 
     const prices = data.flatMap(d => [d.high, d.low]).filter((p): p is number => Boolean(p));
     const minP = Math.min(...prices) * 0.998;
@@ -32,7 +32,7 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
       ctx.strokeStyle = "rgba(255,255,255,0.05)"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
       const price = maxP - (i / 5) * (maxP - minP);
-      ctx.fillStyle = "#4b5563"; ctx.font = "10px 'Inter', sans-serif";
+      ctx.fillStyle = "#5b616e"; ctx.font = "10px 'Geist Variable', system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`₹${price >= 1000 ? price.toFixed(0) : price.toFixed(1)}`, W - pad.r + 8, y + 4);
     }
@@ -45,7 +45,7 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
         ctx.strokeStyle = "rgba(255,255,255,0.04)"; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + cH); ctx.stroke();
         if (d.time) {
-          ctx.fillStyle = "#4b5563"; ctx.font = "10px 'Inter', sans-serif";
+          ctx.fillStyle = "#5b616e"; ctx.font = "10px 'Geist Variable', system-ui, sans-serif";
           ctx.textAlign = "center";
           ctx.fillText(d.time.slice(5), x, H - 10);
         }
@@ -60,8 +60,8 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
       pts.slice(1).forEach(p => ctx.lineTo(p[0], p[1]));
       ctx.stroke(); ctx.setLineDash([]);
     };
-    drawLine(data.flatMap((d, i): [number, number][] => (d.ema20 ? [[xS(i), yS(d.ema20)]] : [])), "#3b82f6");
-    drawLine(data.flatMap((d, i): [number, number][] => (d.ema50 ? [[xS(i), yS(d.ema50)]] : [])), "#f97316");
+    drawLine(data.flatMap((d, i): [number, number][] => (d.ema20 ? [[xS(i), yS(d.ema20)]] : [])), "var(--primary)");
+    drawLine(data.flatMap((d, i): [number, number][] => (d.ema50 ? [[xS(i), yS(d.ema50)]] : [])), "var(--warn)");
 
     // Candles
     const cw = Math.max(2, Math.floor(cW / data.length) - 1);
@@ -69,12 +69,12 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
       if (!d.open || !d.close || !d.high || !d.low) return;
       const x = xS(i);
       const up = d.close >= d.open;
-      const col = up ? "#22c55e" : "#ef4444";
+      const col = up ? "var(--up)" : "var(--down)";
       ctx.strokeStyle = col; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, yS(d.high)); ctx.lineTo(x, yS(d.low)); ctx.stroke();
       const bT = yS(Math.max(d.open, d.close));
       const bH = Math.max(1, yS(Math.min(d.open, d.close)) - bT);
-      ctx.fillStyle = up ? "#22c55e" : "#ef4444";
+      ctx.fillStyle = up ? "#0a7c4a" : "#c8202e";
       ctx.fillRect(x - cw / 2, bT, cw, bH);
     });
 
@@ -85,7 +85,7 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
       ctx.strokeStyle = "rgba(234,179,8,0.6)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#eab308"; ctx.font = "bold 10px 'Inter', sans-serif";
+      ctx.fillStyle = "#9a5800"; ctx.font = "bold 10px 'Geist Variable', system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`₹${last.close >= 1000 ? last.close.toFixed(0) : last.close.toFixed(1)}`, W - pad.r + 8, y + 4);
     }
@@ -95,23 +95,23 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
   const bear = signals.filter(s => s.direction === "bearish").length;
 
   return (
-    <div style={{ borderRadius: 12, overflow: "hidden", border: "1px solid #1f2937", background: "#0f1117" }}>
+    <div style={{ borderRadius: 12, overflow: "hidden", border: "1px solid var(--ink)", background: "var(--dark)" }}>
       {/* Chart legend */}
-      <div style={{ padding: "10px 16px", display: "flex", alignItems: "center", gap: 20, borderBottom: "1px solid #1f2937" }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "#f9fafb", fontFamily: "Inter, sans-serif" }}>{symbol}</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "#3b82f6", fontFamily: "Inter, sans-serif" }}>
-          <span style={{ width: 16, height: 2, background: "#3b82f6", display: "inline-block", borderRadius: 1 }} /> EMA 20
+      <div style={{ padding: "10px 16px", display: "flex", alignItems: "center", gap: 20, borderBottom: "1px solid var(--ink)" }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--surface-soft)", fontFamily: "var(--font-sans)" }}>{symbol}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--primary)", fontFamily: "var(--font-sans)" }}>
+          <span style={{ width: 16, height: 2, background: "var(--primary)", display: "inline-block", borderRadius: 1 }} /> EMA 20
         </span>
-        <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "#f97316", fontFamily: "Inter, sans-serif" }}>
-          <span style={{ width: 16, height: 2, background: "#f97316", display: "inline-block", borderRadius: 1 }} /> EMA 50
+        <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--warn)", fontFamily: "var(--font-sans)" }}>
+          <span style={{ width: 16, height: 2, background: "var(--warn)", display: "inline-block", borderRadius: 1 }} /> EMA 50
         </span>
-        <span style={{ marginLeft: "auto", fontSize: 11, color: "#6b7280", fontFamily: "Inter, sans-serif", display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <span style={{ color: "#22c55e", display: "inline-flex", alignItems: "center", gap: 3 }}>
+        <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--body)", fontFamily: "var(--font-sans)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span style={{ color: "var(--up)", display: "inline-flex", alignItems: "center", gap: 3 }}>
             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="18 15 12 9 6 15"/></svg>
             {bull} bullish
           </span>
-          <span style={{ margin: "0 4px", color: "#374151" }}>·</span>
-          <span style={{ color: "#ef4444", display: "inline-flex", alignItems: "center", gap: 3 }}>
+          <span style={{ margin: "0 4px", color: "var(--ink)" }}>·</span>
+          <span style={{ color: "var(--down)", display: "inline-flex", alignItems: "center", gap: 3 }}>
             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="6 9 12 15 18 9"/></svg>
             {bear} bearish
           </span>
@@ -120,14 +120,14 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
       <canvas ref={ref} role="img" aria-label={`${symbol} candlestick chart with 20 and 50 day moving averages: ${bull} bullish and ${bear} bearish signals detected`} style={{ width: "100%", height: 320, display: "block" }} />
       {/* Signal pills */}
       {signals.length > 0 && (
-        <div style={{ padding: "10px 14px", display: "flex", flexWrap: "wrap", gap: 6, borderTop: "1px solid #1f2937" }}>
+        <div style={{ padding: "10px 14px", display: "flex", flexWrap: "wrap", gap: 6, borderTop: "1px solid var(--ink)" }}>
           {signals.map((s, i) => (
             <span key={i} style={{
               fontSize: 10, padding: "3px 9px", borderRadius: 4,
-              fontFamily: "Inter, sans-serif", fontWeight: 500,
-              background: s.direction === "bullish" ? "rgba(34,197,94,0.12)" : s.direction === "bearish" ? "rgba(239,68,68,0.12)" : "rgba(107,114,128,0.12)",
-              color: s.direction === "bullish" ? "#22c55e" : s.direction === "bearish" ? "#ef4444" : "#9ca3af",
-              border: `1px solid ${s.direction === "bullish" ? "rgba(34,197,94,0.25)" : s.direction === "bearish" ? "rgba(239,68,68,0.25)" : "rgba(107,114,128,0.2)"}`,
+              fontFamily: "var(--font-sans)", fontWeight: 500,
+              background: s.direction === "bullish" ? "var(--up-soft)" : s.direction === "bearish" ? "var(--down-soft)" : "var(--surface-strong)",
+              color: s.direction === "bullish" ? "var(--up)" : s.direction === "bearish" ? "var(--down)" : "var(--muted)",
+              border: `1px solid ${s.direction === "bullish" ? "var(--hairline)" : s.direction === "bearish" ? "var(--hairline)" : "var(--hairline)"}`,
             }}>{s.type}</span>
           ))}
         </div>

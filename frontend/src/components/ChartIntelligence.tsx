@@ -17,28 +17,28 @@ interface Tile { label: string; value: string; sub: string; subColor: string; ba
 function tiles(p: PatternResult["price"]): Tile[] {
   const out: Tile[] = [];
   if (p.rsi != null) {
-    out.push({ label: "RSI (14)", value: p.rsi.toFixed(1), sub: p.rsi < 35 ? "Below 35" : p.rsi > 65 ? "Above 65" : "Between 35 and 65", subColor: p.rsi < 35 ? "#15803d" : p.rsi > 65 ? "#dc2626" : "#6b7280", bar: p.rsi / 100, barColor: "#047857" });
+    out.push({ label: "RSI (14)", value: p.rsi.toFixed(1), sub: p.rsi < 35 ? "Below 35" : p.rsi > 65 ? "Above 65" : "Between 35 and 65", subColor: p.rsi < 35 ? "var(--up)" : p.rsi > 65 ? "var(--down)" : "var(--body)", bar: p.rsi / 100, barColor: "var(--primary)" });
   }
   if (p.ema200 != null) {
     const above = p.current > p.ema200;
-    out.push({ label: "EMA 200", value: `₹${fmt0(p.ema200)}`, sub: above ? "Price above EMA 200" : "Price below EMA 200", subColor: above ? "#15803d" : "#dc2626" });
+    out.push({ label: "EMA 200", value: `₹${fmt0(p.ema200)}`, sub: above ? "Price above EMA 200" : "Price below EMA 200", subColor: above ? "var(--up)" : "var(--down)" });
   }
   if (p.ema20 != null && p.ema50 != null) {
-    out.push({ label: "EMA 20 − EMA 50", value: (p.ema20 - p.ema50).toFixed(1), sub: p.ema20 > p.ema50 ? "EMA 20 above EMA 50" : "EMA 20 below EMA 50", subColor: p.ema20 > p.ema50 ? "#15803d" : "#dc2626" });
+    out.push({ label: "EMA 20 − EMA 50", value: (p.ema20 - p.ema50).toFixed(1), sub: p.ema20 > p.ema50 ? "EMA 20 above EMA 50" : "EMA 20 below EMA 50", subColor: p.ema20 > p.ema50 ? "var(--up)" : "var(--down)" });
   }
   if (p.atr != null && p.current) {
     const r = p.atr / p.current;
-    out.push({ label: "ATR % of price", value: `${(r * 100).toFixed(1)}%`, sub: r > 0.025 ? "Wide daily range" : r > 0.015 ? "Moderate daily range" : "Narrow daily range", subColor: "#b45309", bar: Math.min(1, r / 0.04), barColor: "#d97706" });
+    out.push({ label: "ATR % of price", value: `${(r * 100).toFixed(1)}%`, sub: r > 0.025 ? "Wide daily range" : r > 0.015 ? "Moderate daily range" : "Narrow daily range", subColor: "var(--warn)", bar: Math.min(1, r / 0.04), barColor: "var(--warn)" });
   }
   const hi = p["52w_high"], lo = p["52w_low"];
-  if (hi != null) out.push({ label: "52W high", value: `₹${fmt0(hi)}`, sub: `${(((hi - p.current) / hi) * 100).toFixed(1)}% below high`, subColor: "#6b7280" });
-  if (lo != null) out.push({ label: "52W low", value: `₹${fmt0(lo)}`, sub: `${(((p.current - lo) / lo) * 100).toFixed(1)}% above low`, subColor: "#6b7280" });
+  if (hi != null) out.push({ label: "52W high", value: `₹${fmt0(hi)}`, sub: `${(((hi - p.current) / hi) * 100).toFixed(1)}% below high`, subColor: "var(--body)" });
+  if (lo != null) out.push({ label: "52W low", value: `₹${fmt0(lo)}`, sub: `${(((p.current - lo) / lo) * 100).toFixed(1)}% above low`, subColor: "var(--body)" });
   return out;
 }
 
 function Result({ d, onNav }: { d: PatternResult; onNav?: (id: string) => void }) {
   const p = d.price;
-  const biasColor = d.bias === "bullish" ? "#16a34a" : d.bias === "bearish" ? "#dc2626" : "#6b7280";
+  const biasColor = d.bias === "bullish" ? "var(--up)" : d.bias === "bearish" ? "var(--down)" : "var(--body)";
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 16, marginBottom: 20 }}>
@@ -46,14 +46,14 @@ function Result({ d, onNav }: { d: PatternResult; onNav?: (id: string) => void }
           <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{d.display} · NSE</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
             <span style={{ fontSize: 36, fontWeight: 700 }}>₹{p.current.toLocaleString("en-IN")}</span>
-            {p.change_pct != null && <span style={{ fontSize: 16, fontWeight: 600, color: p.change_pct >= 0 ? "#15803d" : "#dc2626" }}>{p.change_pct >= 0 ? "▲" : "▼"} {Math.abs(p.change_pct)}%</span>}
+            {p.change_pct != null && <span style={{ fontSize: 16, fontWeight: 600, color: p.change_pct >= 0 ? "var(--up)" : "var(--down)" }}>{p.change_pct >= 0 ? "▲" : "▼"} {Math.abs(p.change_pct)}%</span>}
           </div>
           <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>O ₹{p.open} · H ₹{p.high} · L ₹{p.low}</div>
           <Provenance source={d.source} asOf={d.as_of} />
         </div>
         <div style={{ padding: "10px 20px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-elevated)", textAlign: "center" }}>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.05em" }}>INDICATOR BIAS</div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: biasColor, textTransform: "uppercase" }}>{d.bias}</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Indicator bias</div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: biasColor }}>{d.bias}</div>
           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{d.bias_counts?.bullish ?? 0} bullish · {d.bias_counts?.bearish ?? 0} bearish</div>
         </div>
       </div>
@@ -65,7 +65,7 @@ function Result({ d, onNav }: { d: PatternResult; onNav?: (id: string) => void }
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12, marginBottom: 28 }}>
         {tiles(p).map((m) => (
           <div key={m.label} style={{ padding: 16, background: "var(--bg-elevated)", border: "1px solid var(--border)", borderRadius: 12 }}>
-            <div style={{ fontSize: 10, color: "var(--text-muted)", fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6 }}>{m.label}</div>
+            <div style={{ fontSize: 10, color: "var(--text-muted)", fontWeight: 500, marginBottom: 6 }}>{m.label}</div>
             <div style={{ fontSize: 22, fontWeight: 700 }}>{m.value}</div>
             <div style={{ fontSize: 11, color: m.subColor, fontWeight: 500 }}>{m.sub}</div>
             {m.bar != null && <div style={{ marginTop: 8, height: 3, background: "var(--border)", borderRadius: 2 }}><div style={{ width: `${Math.round(m.bar * 100)}%`, height: "100%", background: m.barColor, borderRadius: 2 }} /></div>}
@@ -75,10 +75,10 @@ function Result({ d, onNav }: { d: PatternResult; onNav?: (id: string) => void }
 
       {d.signals?.length > 0 ? (
         <section style={{ marginBottom: 24 }} aria-labelledby="sigs">
-          <h2 id="sigs" style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>Detected signals <span style={{ marginLeft: 8, fontSize: 11, color: "#fff", background: "#047857", borderRadius: 20, padding: "2px 8px" }}>{d.signals.length}</span></h2>
+          <h2 id="sigs" style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>Detected signals <span style={{ marginLeft: 8, fontSize: 11, color: "#fff", background: "var(--primary)", borderRadius: 20, padding: "2px 8px" }}>{d.signals.length}</span></h2>
           <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 10, listStyle: "none", padding: 0 }}>
             {d.signals.map((g) => {
-              const accent = g.direction === "bullish" ? "#16a34a" : g.direction === "bearish" ? "#dc2626" : "#6b7280";
+              const accent = g.direction === "bullish" ? "var(--up)" : g.direction === "bearish" ? "var(--down)" : "var(--body)";
               return (
                 <li key={`${g.type}-${g.detail}`} style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)", borderLeft: `3px solid ${accent}`, borderRadius: 12, padding: "14px 16px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
@@ -96,8 +96,8 @@ function Result({ d, onNav }: { d: PatternResult; onNav?: (id: string) => void }
       {d.backtest && (
         <section style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden" }} aria-labelledby="ev">
           <div style={{ padding: "10px 16px", background: "rgba(124,58,237,0.08)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 id="ev" style={{ fontSize: 11, color: "#7c3aed", letterSpacing: "0.06em", textTransform: "uppercase" }}>Historical signal evidence</h2>
-            {onNav && <button type="button" onClick={() => onNav("backtest")} style={{ padding: "6px 12px", minHeight: 36, borderRadius: 6, border: "none", background: "#7c3aed", color: "#fff", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Run full backtest →</button>}
+            <h2 id="ev" style={{ fontSize: 11, color: "var(--primary)" }}>Historical signal evidence</h2>
+            {onNav && <button type="button" onClick={() => onNav("backtest")} style={{ padding: "6px 12px", minHeight: 36, borderRadius: 6, border: "none", background: "var(--primary)", color: "#fff", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Run full backtest →</button>}
           </div>
           <p style={{ padding: "14px 16px", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7 }}>{d.backtest}</p>
         </section>
@@ -111,9 +111,9 @@ export default function ChartIntelligence({ onNav }: { onNav?: (id: string) => v
   const [period, setPeriod] = useState<Period>("6mo");
   const q = usePatterns(symbol, period);
   return (
-    <div style={{ padding: "24px 32px", background: "var(--bg-base)" }}>
-      <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 6 }}>Chart intelligence</h1>
-      <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>RSI, MACD, EMA, Bollinger and volume signals for an NSE symbol.</p>
+    <div className="page-frame">
+      <h1 className="page-title">Charts</h1>
+      <p className="page-lead" style={{ marginBottom: 12 }}>RSI, MACD, EMA, Bollinger and volume signals for an NSE symbol.</p>
       <Disclaimer style={{ marginBottom: 16 }} />
       <div style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 360px" }}><SymbolSearch onSubmit={setSymbol} busy={q.isFetching} picks={QUICK} placeholder="RELIANCE, TCS, HDFCBANK…" /></div>

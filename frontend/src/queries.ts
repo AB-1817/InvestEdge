@@ -36,7 +36,7 @@ export interface NewsStream {
 
 export const useIndices = () => useQuery({ queryKey: ["indices"], queryFn: ({ signal }) => apiFetch<Indices>("/api/market/indices", { signal }), refetchInterval: 60_000 });
 export const useNews = (limit?: number) =>
-  useQuery({ queryKey: ["news"], queryFn: ({ signal }) => apiFetch<NewsFeed>("/api/news", { signal }), select: (d: NewsFeed) => (limit ? { ...d, articles: d.articles.slice(0, limit) } : d) });
+  useQuery({ queryKey: ["news"], queryFn: ({ signal }) => apiFetch<NewsFeed>("/api/news", { signal }), select: (d: NewsFeed) => (limit && !isUnavailable(d) && Array.isArray(d.articles) ? { ...d, articles: d.articles.slice(0, limit) } : d) });
 export const useNewsStream = () => useQuery({ queryKey: ["news-stream"], queryFn: ({ signal }) => apiFetch<NewsStream>("/api/news/stream", { signal }) });
 
 export function isIndexQuote(d: IndexResult | undefined): d is IndexQuote {

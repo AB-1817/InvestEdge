@@ -14,6 +14,8 @@ export default function LLMMetricsPanel() {
   if (q.isPending) return <div style={box} role="status">Loading LLM telemetry…</div>;
   if (q.isError) return <div style={box} role="alert">LLM telemetry failed to load: {q.error.message}</div>;
   const m = q.data;
+  // Operator-only: anything other than a full metrics payload (e.g. an "unavailable" reply) shows nothing.
+  if (!m || typeof m !== "object" || !m.latency_ms || !m.tokens || !m.costs) return null;
   return (
     <section style={box} aria-label="LLM telemetry, last 24 hours">
       <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
@@ -31,7 +33,7 @@ export default function LLMMetricsPanel() {
         </button>
       </div>
       {showRecent && recent.data && (
-        <ul style={{ listStyle: "none", padding: 0, marginTop: 8, display: "grid", gap: 4, fontFamily: "monospace", fontSize: 11 }}>
+        <ul style={{ listStyle: "none", padding: 0, marginTop: 8, display: "grid", gap: 4, fontFamily: "var(--font-mono)", fontSize: 11 }}>
           {recent.data.records.map((r) => (
             <li key={r.trace_id}>{r.trace_id} · {r.model} · {r.latency_ms} ms · ${r.estimated_cost_usd}</li>
           ))}

@@ -53,16 +53,16 @@ function Explain({ symbol }: { symbol: string }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <div className={s.dark}>
                 <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-                  <span><small style={{ color: "#94a3b8", textTransform: "uppercase" }}>Indicator reading </small><b style={{ background: x.signal_color || "#047857", padding: "3px 12px", borderRadius: 6 }}>{x.net_signal}</b></span>
+                  <span><small style={{ color: "var(--muted)" }}>Indicator reading </small><b style={{ background: x.signal_color || "var(--primary)", padding: "3px 12px", borderRadius: 6 }}>{x.net_signal}</b></span>
                   {x.agreement && <span style={{ fontSize: 12 }}>{x.agreement.agents_agreeing}/{x.agreement.of} agents agree · score {x.agreement.total_weighted_score > 0 ? "+" : ""}{x.agreement.total_weighted_score}</span>}
                 </div>
                 <p style={{ fontSize: 13, lineHeight: 1.7 }}>{x.synthesis || "AI commentary unavailable."}</p>
-                <div style={{ marginTop: 8, color: "#94a3b8" }}><Provenance source={x.source} asOf={x.as_of} /></div>
+                <div style={{ marginTop: 8, color: "var(--muted)" }}><Provenance source={x.source} asOf={x.as_of} /></div>
               </div>
               <Agents x={x} />
               {!!x.risk_factors?.length && (
-                <div style={{ padding: "12px 16px", background: "rgba(220,38,38,0.06)", borderRadius: 10, borderLeft: "3px solid #dc2626" }}>
-                  <b style={{ fontSize: 12, color: "#dc2626" }}>Cross-agent risk factors</b>
+                <div style={{ padding: "12px 16px", background: "var(--down-soft)", borderRadius: 10, borderLeft: "3px solid var(--down)" }}>
+                  <b style={{ fontSize: 12, color: "var(--down)" }}>Cross-agent risk factors</b>
                   <ul style={{ margin: "6px 0 0 16px", fontSize: 12 }}>{x.risk_factors.map((r) => <li key={r}>{r}</li>)}</ul>
                 </div>
               )}
@@ -143,7 +143,7 @@ export default function StocksAnalysis() {
   const q = useOpportunity(symbol);
   return (
     <div className={s.page}>
-      <h1 className={s.h1}>Stocks analysis</h1>
+      <h1 className={s.h1}>Stocks</h1>
       <p className={s.lead}>Rule-based indicators and fundamentals, with AI commentary.</p>
       <Disclaimer style={{ marginBottom: 16 }} />
       <div data-onboarding="stocks">

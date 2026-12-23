@@ -39,7 +39,7 @@ export function parseHoldings(raw: string): HoldingInput[] {
 }
 
 function ScoreRing({ score, grade }: { score: number; grade: string }) {
-  const color = score >= 85 ? "#16a34a" : score >= 70 ? "#d97706" : score >= 55 ? "#ea580c" : "#ef4444";
+  const color = score >= 85 ? "var(--up)" : score >= 70 ? "var(--warn)" : score >= 55 ? "var(--warn)" : "var(--down)";
   const r = 44, circ = 2 * Math.PI * r;
   const dash = (score / 100) * circ;
   return (
@@ -80,32 +80,30 @@ export default function Portfolio() {
 
 
   return (
-    <div style={{ height: "100%", overflowY: "auto", padding: "28px 32px", background: c("--bg-base") }}>
+    <div className="page-frame" style={{ height: "100%", overflowY: "auto" }}>
       {/* Header */}
       <div data-onboarding="portfolio-doctor" style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, color: c("--text-primary"), marginBottom: 6 }}>Portfolio Analyzer</h1>
-        <p style={{ fontSize: 13, color: c("--text-secondary") }}>P&L · risk · indicator readings · AI commentary</p>
+        <h1 className="page-title">Portfolio</h1>
+        <p className="page-lead">P&L, risk and indicator readings for the holdings you enter, with AI commentary.</p>
       </div>
       <Disclaimer style={{ marginBottom: 16 }} />
 
       {/* Input */}
       {!data && !loading && (
         <>
-          <div id="holdings-help" style={{ fontSize: 11, color: c("--text-muted"), marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            FORMAT: SYMBOL  QUANTITY  AVG_PRICE (one per line)
+          <label htmlFor="holdings" style={{ display: "block", fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Your holdings</label>
+          <div id="holdings-help" style={{ fontSize: 14, color: c("--text-muted"), marginBottom: 10 }}>
+            One per line: symbol, quantity, average buy price. For example <span className="mono">INFY 100 1420</span>.
           </div>
-          <label htmlFor="holdings" style={{ display: "block", position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Holdings, one per line</label>
-          <textarea id="holdings" value={raw} onChange={e => setRaw(e.target.value)} rows={6} placeholder={"RELIANCE 50 2800\nINFY 100 1420"} aria-describedby="holdings-help"
-            style={{ width: "100%", background: c("--bg-elevated"), border: `1px solid ${c("--border")}`, borderRadius: 12, color: c("--text-primary"), fontSize: 14, padding: 16, fontFamily: "Inter, sans-serif", lineHeight: 1.6, outline: "none", resize: "vertical", boxSizing: "border-box", marginBottom: 16 }}
-                      />
-          <div style={{ display: "flex", gap: 12, marginBottom: 32 }}>
-            <button onClick={analyze} disabled={!raw.trim() || loading}
-              style={{ padding: "12px 24px", borderRadius: 8, border: "none", background: raw.trim() && !loading ? "#047857" : "#e5e7eb", color: "#fff", fontSize: 14, fontWeight: 600, cursor: raw.trim() && !loading ? "pointer" : "not-allowed" }}>
-              {loading ? "Analyzing…" : <span style={{ display: "flex", alignItems: "center", gap: 7 }}><Icon d={ICONS.briefcase} size={15} stroke="#fff" />Analyze Portfolio</span>}
+          <textarea id="holdings" className="input mono" value={raw} onChange={e => setRaw(e.target.value)} rows={6} placeholder={"RELIANCE 50 2800\nINFY 100 1420"} aria-describedby="holdings-help"
+            style={{ minHeight: 160, padding: 16, lineHeight: 1.7, resize: "vertical", marginBottom: 16, fontSize: 14 }}
+          />
+          <div style={{ display: "flex", gap: 12, marginBottom: 32, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary" onClick={analyze} disabled={!raw.trim() || loading}>
+              {loading ? "Analysing…" : "Analyse portfolio"}
             </button>
-            <button onClick={() => setRaw(SAMPLE)}
-              style={{ padding: "12px 24px", borderRadius: 8, border: `1px solid ${c("--border")}`, background: c("--bg-elevated"), color: c("--text-secondary"), fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 7 }}>
-              <Icon d={ICONS.sample} size={15} />Try Sample
+            <button type="button" className="btn btn-secondary" onClick={() => setRaw(SAMPLE)}>
+              Fill in a sample
             </button>
           </div>
         </>
@@ -123,26 +121,26 @@ export default function Portfolio() {
           {/* ── Summary Cards ── */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 }}>
             {[
-              { icon: ICONS.wallet,   label: "TOTAL INVESTED", val: `₹${summary.total_invested?.toLocaleString("en-IN")}`, sub: `Across ${summary.count} Securities`, subColor: c("--text-secondary") },
-              { icon: ICONS.trending, label: "CURRENT VALUE",  val: `₹${summary.total_current?.toLocaleString("en-IN")}`, sub: `${inProfit ? "↑ +" : "↓ "}₹${Math.abs(summary.total_pnl)?.toLocaleString("en-IN")}`, subColor: inProfit ? "#16a34a" : "#ef4444" },
-              { icon: ICONS.pnl,      label: "TOTAL P&L",      val: `${inProfit ? "+" : ""}₹${summary.total_pnl?.toLocaleString("en-IN")}`, valColor: inProfit ? "#16a34a" : "#ef4444", sub: "Since Inception", subColor: c("--text-secondary") },
+              { icon: ICONS.wallet,   label: "Total invested", val: `₹${summary.total_invested?.toLocaleString("en-IN")}`, sub: `Across ${summary.count} Securities`, subColor: c("--text-secondary") },
+              { icon: ICONS.trending, label: "Current value",  val: `₹${summary.total_current?.toLocaleString("en-IN")}`, sub: `${inProfit ? "↑ +" : "↓ "}₹${Math.abs(summary.total_pnl)?.toLocaleString("en-IN")}`, subColor: inProfit ? "var(--up)" : "var(--down)" },
+              { icon: ICONS.pnl,      label: "TOTAL P&L",      val: `${inProfit ? "+" : ""}₹${summary.total_pnl?.toLocaleString("en-IN")}`, valColor: inProfit ? "var(--up)" : "var(--down)", sub: "Since Inception", subColor: c("--text-secondary") },
             ].map((s, i) => (
               <div key={i} style={{ background: c("--bg-elevated"), borderRadius: 12, padding: 20, border: `1px solid ${c("--border")}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
                   <Icon d={s.icon} size={16} stroke={c("--text-muted")} />
-                  <span style={{ fontSize: 11, color: c("--text-muted"), textTransform: "uppercase", letterSpacing: "0.05em" }}>{s.label}</span>
+                  <span style={{ fontSize: 11, color: c("--text-muted") }}>{s.label}</span>
                 </div>
                 <div style={{ fontSize: 26, fontWeight: 700, color: s.valColor || c("--text-primary"), marginBottom: 4 }}>{s.val}</div>
                 <div style={{ fontSize: 12, color: s.subColor }}>{s.sub}</div>
               </div>
             ))}
-            <div style={{ background: "linear-gradient(135deg, #047857 0%, #059669 100%)", borderRadius: 12, padding: 20 }}>
+            <div style={{ background: "var(--dark)", borderRadius: 12, padding: 20 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                <Icon d={ICONS.chart} size={16} stroke="#d1fae5" />
-                <span style={{ fontSize: 11, color: "#d1fae5", textTransform: "uppercase", letterSpacing: "0.05em" }}>RETURN</span>
+                <Icon d={ICONS.chart} size={16} stroke="#a8acb3" />
+                <span style={{ fontSize: 11, color: "var(--on-dark-soft)" }}>Return</span>
               </div>
               <div style={{ fontSize: 32, fontWeight: 700, color: "#fff", marginBottom: 4 }}>{summary.total_pnl_pct}%</div>
-              <div style={{ fontSize: 12, color: "#d1fae5" }}>Overall portfolio return</div>
+              <div style={{ fontSize: 12, color: "var(--on-dark-soft)" }}>Overall portfolio return</div>
             </div>
           </div>
 
@@ -155,7 +153,7 @@ export default function Portfolio() {
                   <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}><Icon d={ICONS.health} size={15} />Health Score</div>
                   <ScoreRing score={doctor.score} grade={doctor.grade} />
                   {doctor.issues.length === 0 &&
-                    <div style={{ fontSize: 12, color: "#16a34a", textAlign: "center", display: "flex", alignItems: "center", gap: 5 }}><Icon d={ICONS.check} size={13} stroke="#16a34a" />No critical issues found</div>
+                    <div style={{ fontSize: 12, color: "var(--up)", textAlign: "center", display: "flex", alignItems: "center", gap: 5 }}><Icon d={ICONS.check} size={13} stroke="#0a7c4a" />No critical issues found</div>
                   }
                 </div>
 
@@ -163,7 +161,7 @@ export default function Portfolio() {
                 <div style={{ background: c("--bg-elevated"), borderRadius: 16, border: `1px solid ${c("--border")}`, padding: 24 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 16 }}>Sector Allocation</div>
                   {Object.entries(doctor.sector_allocation).sort((a, b) => b[1] - a[1]).map(([sector, pct], i) => {
-                    const colors = ["#047857", "#0369a1", "#7c3aed", "#ea580c", "#d97706", "#dc2626"];
+                    const colors = ["var(--primary)", "var(--primary)", "var(--primary)", "var(--warn)", "var(--warn)", "var(--down)"];
                     const col = colors[i % colors.length];
                     return (
                       <div key={sector} style={{ marginBottom: 12 }}>
@@ -186,9 +184,9 @@ export default function Portfolio() {
                   <div />
                   <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 12 }}>
                     {doctor.issues.map((iss, i) => (
-                      <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "10px 14px", background: "rgba(239,68,68,0.06)", borderRadius: 10, borderLeft: "3px solid #dc2626" }}>
-                        <Icon d={ICONS.warn} size={14} stroke="#dc2626" />
-                        <span style={{ fontSize: 12, color: "#dc2626", lineHeight: 1.5 }}>{iss}</span>
+                      <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "10px 14px", background: "var(--down-soft)", borderRadius: 10, borderLeft: "3px solid var(--down)" }}>
+                        <Icon d={ICONS.warn} size={14} stroke="#c8202e" />
+                        <span style={{ fontSize: 12, color: "var(--down)", lineHeight: 1.5 }}>{iss}</span>
                       </div>
                     ))}
                   </div>
@@ -201,24 +199,24 @@ export default function Portfolio() {
           <div style={{ background: c("--bg-elevated"), borderRadius: 12, border: `1px solid ${c("--border")}`, overflowX: "auto", marginBottom: 24 }}>
             <div style={{ padding: "18px 24px", borderBottom: `1px solid ${c("--border")}` }}>
               <h2 style={{ fontSize: 16, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>Portfolio Composition</h2>
-              <p style={{ fontSize: 13, color: c("--text-secondary") }}>Detailed breakdown with live prices & signals</p>
+              <p style={{ fontSize: 14, color: "var(--body)" }}>Detailed breakdown with live prices & signals</p>
             </div>
             <div data-keep-cols style={{ minWidth: 680, display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "10px 24px", background: c("--bg-surface"), borderBottom: `1px solid ${c("--border")}` }}>
               {["SYMBOL", "QTY", "AVG COST", "CURRENT PRICE", "P&L", "INDICATOR"].map(h => (
-                <div key={h} style={{ fontSize: 11, fontWeight: 600, color: c("--text-muted"), textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</div>
+                <div key={h} style={{ fontSize: 11, fontWeight: 600, color: c("--text-muted") }}>{h}</div>
               ))}
             </div>
             {data.holdings?.map((h, i) => {
               if (h.error) return (
-                <div key={i} style={{ padding: "14px 24px", borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none", color: "#dc2626", fontSize: 13 }}>
+                <div key={i} style={{ padding: "14px 24px", borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none", color: "var(--down)", fontSize: 13 }}>
                   {h.symbol} — {h.error}
                 </div>
               );
               const pos = (h.pnl ?? 0) >= 0;
               const sigMap = {
-                accumulate: { bg: "rgba(34,197,94,0.12)", text: "#15803d", label: "OVERSOLD READING" },
-                hold:       { bg: "rgba(59,130,246,0.12)", text: "#1d4ed8", label: "NO STRONG READING" },
-                review:     { bg: "rgba(239,68,68,0.12)",  text: "#b91c1c", label: "WEAK / OVERBOUGHT" },
+                accumulate: { bg: "var(--up-soft)", text: "var(--up)", label: "Oversold reading" },
+                hold:       { bg: "var(--primary-soft)", text: "var(--primary)", label: "No strong reading" },
+                review:     { bg: "var(--down-soft)",  text: "var(--down)", label: "Weak / overbought" },
               };
               const sig = sigMap[(h.signal ?? "hold") as keyof typeof sigMap] ?? sigMap.hold;
               return (
@@ -231,8 +229,8 @@ export default function Portfolio() {
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.avg_cost?.toLocaleString("en-IN")}</div>
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.current_price?.toLocaleString("en-IN")}</div>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: pos ? "#16a34a" : "#ef4444" }}>{pos ? "+" : ""}₹{h.pnl?.toLocaleString("en-IN")}</div>
-                    <div style={{ fontSize: 12, color: pos ? "#16a34a" : "#ef4444" }}>{pos ? "+" : ""}{h.pnl_pct}%</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : ""}₹{h.pnl?.toLocaleString("en-IN")}</div>
+                    <div style={{ fontSize: 12, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : ""}{h.pnl_pct}%</div>
                   </div>
                   <div>
                     <span title={h.signal_reason} style={{ padding: "4px 10px", borderRadius: 6, background: sig.bg, color: sig.text, fontSize: 11, fontWeight: 600 }}>{sig.label}</span>
@@ -247,9 +245,8 @@ export default function Portfolio() {
             <div style={{ marginBottom: 24, display: "flex", flexDirection: "column", gap: 20 }}>
               {/* Orchestrator Hero Synthesis */}
               <div style={{
-                background: "linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)",
+                background: "var(--dark)",
                 borderRadius: 16, padding: "26px 28px", color: "#fff",
-                boxShadow: "0 4px 20px rgba(4,120,87,0.15)",
                 border: "1px solid rgba(255,255,255,0.12)",
               }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
@@ -259,7 +256,7 @@ export default function Portfolio() {
                     </div>
                     <div>
                       <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.01em" }}>Multi-agent summary</div>
-                      <div style={{ fontSize: 11, color: "#a7f3d0" }}>Synthesized across Market Regime, News RAG, Risk Engine & Doctor</div>
+                      <div style={{ fontSize: 11, color: "var(--on-dark-soft)" }}>Synthesized across Market Regime, News RAG, Risk Engine & Doctor</div>
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -277,7 +274,7 @@ export default function Portfolio() {
                     </span>
                   </div>
                 </div>
-                <div style={{ fontSize: 13, color: "#ecfdf5", lineHeight: 1.8, whiteSpace: "pre-wrap" }}>
+                <div style={{ fontSize: 13, color: "var(--up-soft)", lineHeight: 1.8, whiteSpace: "pre-wrap" }}>
                   {doctor.synthesized_advice || doctor.ai_advice || "AI commentary unavailable."}
                 </div>
               </div>
@@ -288,14 +285,14 @@ export default function Portfolio() {
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: "18px 20px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#047857" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1652f0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
                       Market Regime
                     </div>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(4,120,87,0.1)", color: "#047857", textTransform: "uppercase" }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "var(--primary-soft)", color: "var(--primary)" }}>
                       from Regime Agent
                     </span>
                   </div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: doctor.regime?.color || "#047857", marginBottom: 4 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: doctor.regime?.color || "var(--primary)", marginBottom: 4 }}>
                     {doctor.regime?.regime || "Unavailable"}
                   </div>
                   <div style={{ fontSize: 12, color: c("--text-secondary"), lineHeight: 1.5 }}>
@@ -307,10 +304,10 @@ export default function Portfolio() {
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: "18px 20px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1652f0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
                       News Intelligence
                     </div>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(3,105,161,0.1)", color: "#0284c7", textTransform: "uppercase" }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(3,105,161,0.1)", color: "var(--primary)" }}>
                       from News Agent
                     </span>
                   </div>
@@ -326,10 +323,10 @@ export default function Portfolio() {
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: "18px 20px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ea580c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9a5800" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                       Risk & Allocation
                     </div>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(234,88,12,0.1)", color: "#ea580c", textTransform: "uppercase" }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(234,88,12,0.1)", color: "var(--warn)" }}>
                       from Risk Agent
                     </span>
                   </div>
@@ -342,10 +339,10 @@ export default function Portfolio() {
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: "18px 20px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1652f0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
                       Health Diagnostics
                     </div>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(124,58,237,0.1)", color: "#7c3aed", textTransform: "uppercase" }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(124,58,237,0.1)", color: "var(--primary)" }}>
                       from Portfolio Doctor
                     </span>
                   </div>
@@ -359,7 +356,7 @@ export default function Portfolio() {
               {doctor.risk_flags?.length > 0 && (
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: 20 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 12, display: "flex", alignItems: "center", gap: 7 }}>
-                    <Icon d={ICONS.warn} size={15} stroke="#dc2626" />
+                    <Icon d={ICONS.warn} size={15} stroke="#c8202e" />
                     Cross-Referenced Risk Flags
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -367,11 +364,11 @@ export default function Portfolio() {
                       <div key={idx} style={{
                         display: "flex", alignItems: "flex-start", justifyContent: "space-between",
                         padding: "10px 14px", borderRadius: 8,
-                        background: rf.severity === "high" ? "rgba(220,38,38,0.06)" : "rgba(217,119,6,0.06)",
-                        borderLeft: `3px solid ${rf.severity === "high" ? "#dc2626" : "#d97706"}`,
+                        background: rf.severity === "high" ? "var(--down-soft)" : "var(--warn-soft)",
+                        borderLeft: `3px solid ${rf.severity === "high" ? "var(--down)" : "var(--warn)"}`,
                       }}>
                         <div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: rf.severity === "high" ? "#dc2626" : "#d97706", marginBottom: 2 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: rf.severity === "high" ? "var(--down)" : "var(--warn)", marginBottom: 2 }}>
                             {rf.flag}
                           </div>
                           <div style={{ fontSize: 12, color: c("--text-secondary") }}>{rf.detail}</div>
@@ -389,12 +386,12 @@ export default function Portfolio() {
               {doctor.suggestions?.length > 0 && (
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: 20 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 12, display: "flex", alignItems: "center", gap: 7 }}>
-                    <Icon d={ICONS.check} size={15} stroke="#047857" />
+                    <Icon d={ICONS.check} size={15} stroke="#1652f0" />
                     Items flagged for review
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                     {doctor.suggestions.map((s, i) => (
-                      <div key={i} style={{ padding: "10px 14px", background: "rgba(4,120,87,0.06)", borderRadius: 8, borderLeft: "3px solid #047857", fontSize: 12, color: c("--text-primary"), lineHeight: 1.5 }}>
+                      <div key={i} style={{ padding: "10px 14px", background: "var(--primary-soft)", borderRadius: 8, borderLeft: "3px solid var(--primary)", fontSize: 12, color: c("--text-primary"), lineHeight: 1.5 }}>
                         {s}
                       </div>
                     ))}

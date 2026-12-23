@@ -11,11 +11,11 @@ const pct = (n: number | null | undefined) => (n == null ? "—" : `${n >= 0 ? "
 
 function Result({ d }: { d: EarningsSetup }) {
   const rows: { label: string; val: string; color?: string }[] = [
-    { label: "10-day return", val: pct(d.metrics.ret_10d), color: d.metrics.ret_10d >= 0 ? "#15803d" : "#dc2626" },
+    { label: "10-day return", val: pct(d.metrics.ret_10d), color: d.metrics.ret_10d >= 0 ? "var(--up)" : "var(--down)" },
     { label: "Volume ratio", val: `${d.metrics.vol_ratio}x` },
     { label: "Headline keyword tone", val: d.metrics.news_sentiment },
     { label: "Analyst consensus (Yahoo)", val: d.metrics.rec?.replace("_", " ") || "—" },
-    { label: "Upside to target", val: pct(d.metrics.upside), color: (d.metrics.upside ?? 0) >= 0 ? "#15803d" : "#dc2626" },
+    { label: "Upside to target", val: pct(d.metrics.upside), color: (d.metrics.upside ?? 0) >= 0 ? "var(--up)" : "var(--down)" },
   ];
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
@@ -24,7 +24,7 @@ function Result({ d }: { d: EarningsSetup }) {
           <h2 id="score" style={{ fontSize: 20, marginBottom: 4 }}>{d.symbol}</h2>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 16 }}>Setup score (uncalibrated heuristic, not a probability)</p>
           <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={d.setup_score} aria-label="Setup score" style={{ height: 12, background: "var(--border)", borderRadius: 6, overflow: "hidden" }}>
-            <div style={{ width: `${d.setup_score}%`, height: "100%", background: "#047857" }} />
+            <div style={{ width: `${d.setup_score}%`, height: "100%", background: "var(--primary)" }} />
           </div>
           <div style={{ textAlign: "center", marginTop: 8, fontSize: 32, fontWeight: 800 }}>{d.setup_score}<span style={{ fontSize: 14, fontWeight: 500, color: "var(--text-muted)" }}> / 100</span></div>
           <div style={{ textAlign: "center", marginTop: 8, fontWeight: 700 }}>{d.verdict}</div>
@@ -50,8 +50,8 @@ function Result({ d }: { d: EarningsSetup }) {
               {d.signals.map((f) => {
                 const pos = String(f.pts).startsWith("+");
                 return (
-                  <li key={f.factor} style={{ display: "flex", gap: 14, padding: "12px 16px", borderRadius: 10, background: pos ? "rgba(22,163,74,0.06)" : "rgba(239,68,68,0.06)", borderLeft: `3px solid ${pos ? "#16a34a" : "#ef4444"}` }}>
-                    <b style={{ minWidth: 32, color: pos ? "#15803d" : "#dc2626" }}>{f.pts}</b>
+                  <li key={f.factor} style={{ display: "flex", gap: 14, padding: "12px 16px", borderRadius: 10, background: pos ? "var(--up-soft)" : "var(--down-soft)", borderLeft: `3px solid ${pos ? "var(--up)" : "var(--down)"}` }}>
+                    <b style={{ minWidth: 32, color: pos ? "var(--up)" : "var(--down)" }}>{f.pts}</b>
                     <div><div style={{ fontSize: 13, fontWeight: 600 }}>{f.factor}</div><div style={{ fontSize: 12, color: "var(--text-muted)" }}>{f.desc}</div></div>
                   </li>
                 );
@@ -59,7 +59,7 @@ function Result({ d }: { d: EarningsSetup }) {
             </ul>
           )}
         </section>
-        <section style={{ ...card, background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)", color: "#c7d2fe" }} aria-labelledby="ai">
+        <section style={{ ...card, background: "var(--dark)", color: "var(--on-dark-soft)" }} aria-labelledby="ai">
           <h2 id="ai" style={{ fontSize: 15, color: "#fff", marginBottom: 12 }}>AI commentary</h2>
           <p style={{ fontSize: 14, lineHeight: 1.8 }}>{d.ai_analysis || "Commentary unavailable."}</p>
         </section>
@@ -72,9 +72,9 @@ export default function EarningsPredictor() {
   const [symbol, setSymbol] = useState<string | null>(null);
   const q = useEarningsSetup(symbol);
   return (
-    <div style={{ padding: "28px 32px", background: "var(--bg-base)" }}>
-      <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 6 }}>Earnings setup analysis</h1>
-      <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 16 }}>A rule-based setup score from price action, volume, headline keywords and analyst data. Not a prediction of results.</p>
+    <div className="page-frame">
+      <h1 className="page-title">Earnings setup</h1>
+      <p className="page-lead" style={{ marginBottom: 16 }}>A rule-based setup score from price action, volume, headline keywords and analyst data. Not a prediction of results.</p>
       <Disclaimer style={{ marginBottom: 16 }} />
       <div data-onboarding="earnings-study"><SymbolSearch onSubmit={setSymbol} busy={q.isFetching} picks={POPULAR} /></div>
       {!symbol ? (

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { ApiError, apiFetch } from "../api";
 import type { ChatResponse, PatternResult } from "../queries";
 import CandleChart from "./CandleChart";
+import s from "./ChatUI.module.css";
 import Disclaimer from "./Disclaimer";
 import LLMMetricsPanel from "./LLMMetricsPanel";
 import { ErrorState } from "./ui/States";
@@ -52,9 +53,9 @@ export function renderMarkdown(text: string): ReactNode[] {
   };
   return text.split("\n").map((line, i) => {
     const key = `l${i}`;
-    if (line.startsWith("### ")) return <h4 key={key} style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", margin: "12px 0 6px" }}>{inline(line.slice(4), key)}</h4>;
+    if (line.startsWith("### ")) return <h4 key={key} style={{ fontSize: 12, color: "var(--text-muted)", margin: "12px 0 6px" }}>{inline(line.slice(4), key)}</h4>;
     if (line.startsWith("## ")) return <h3 key={key} style={{ fontSize: 15, margin: "12px 0 6px" }}>{inline(line.slice(3), key)}</h3>;
-    if (line.startsWith("- ")) return <div key={key} style={{ display: "flex", gap: 7, margin: "4px 0" }}><span aria-hidden="true" style={{ color: "#16a34a" }}>▪</span><span>{inline(line.slice(2), key)}</span></div>;
+    if (line.startsWith("- ")) return <div key={key} style={{ display: "flex", gap: 7, margin: "4px 0" }}><span aria-hidden="true" style={{ color: "var(--up)" }}>▪</span><span>{inline(line.slice(2), key)}</span></div>;
     if (!line.trim()) return <br key={key} />;
     return <div key={key}>{inline(line, key)}</div>;
   });
@@ -63,16 +64,16 @@ export function renderMarkdown(text: string): ReactNode[] {
 function Bubble({ msg }: { msg: Msg }) {
   if (msg.role === "user") {
     return (
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 18 }}>
-        <div style={{ maxWidth: "85%", background: "#047857", borderRadius: "16px 16px 4px 16px", padding: "10px 16px", fontSize: 14, color: "#fff", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{msg.content}</div>
+      <div className={s.userRow}>
+        <div className={s.user}>{msg.content}</div>
       </div>
     );
   }
   return (
-    <div style={{ marginBottom: 22 }}>
+    <div className={s.answer}>
       {msg.chart && <CandleChart data={msg.chart.chart_data} symbol={msg.chart.display} signals={msg.chart.signals ?? []} />}
-      <div style={{ fontSize: 13.5, lineHeight: 1.8, color: "var(--text-primary)" }}>{renderMarkdown(msg.content)}</div>
-      {msg.traceId && <div style={{ marginTop: 6, fontSize: 10, color: "var(--text-muted)", fontFamily: "monospace" }}>trace: {msg.traceId}</div>}
+      <div className={s.answerText}>{renderMarkdown(msg.content)}</div>
+      {msg.traceId && <div className={s.trace}>Reference {msg.traceId}</div>}
     </div>
   );
 }
@@ -118,30 +119,57 @@ export default function ChatUI() {
   };
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content;
 
-  return (
-    <div data-onboarding="market-brain" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg-primary)" }}>
-      <header style={{ background: "var(--bg-surface)", borderBottom: "1px solid var(--border)", padding: "12px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ fontSize: 20, fontWeight: 600 }}>Market Brain</h1>
-        <LLMMetricsPanel />
-      </header>
-      <Disclaimer style={{ margin: "8px 24px 0" }} />
+  const empty = messages.length === 0;
 
-      <div style={{ flex: 1, overflowY: "auto", padding: "24px 24px 0" }} role="log" aria-live="polite" aria-label="Conversation">
-        {messages.length === 0 ? (
-          <div style={{ maxWidth: 900, margin: "0 auto", textAlign: "center" }}>
-            <h2 style={{ fontSize: 30, fontWeight: 600, marginBottom: 12 }}>Ask about Indian equities</h2>
-            <p style={{ fontSize: 15, color: "var(--text-secondary)", marginBottom: 32 }}>Ask about a ticker's chart, its fundamentals, or your portfolio. Answers use the data sources and tools shown with each reply.</p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center", marginBottom: 24 }}>
+  return (
+    <div data-onboarding="market-brain" className={s.shell}>
+      <header className={s.header}>
+        <h1 className={s.title}>Market Brain</h1>
+        <div className={s.headerSide}>
+          {!empty && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: 36, fontSize: 14 }}
+              onClick={() => {
+                setMessages([]);
+                conversationId.current = null;
+                chat.reset();
+              }}
+            >
+              New conversation
+            </button>
+          )}
+          <LLMMetricsPanel />
+        </div>
+      </header>
+
+      <div className={s.log} role="log" aria-live="polite" aria-label="Conversation">
+        {empty ? (
+          <div className={s.empty}>
+            <h2 className={s.emptyTitle}>Ask about Indian equities.</h2>
+            <p className={s.emptyLead}>A ticker's chart, its fundamentals, or your portfolio. Each answer lists the data and tools it used, and says so when it has nothing to go on.</p>
+            <div className={s.suggestions} aria-label="Example questions">
               {CHIPS.map((c) => (
-                <button key={c} type="button" onClick={() => send(c)} style={{ padding: "10px 18px", minHeight: 44, borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg-elevated)", color: "var(--text-secondary)", fontSize: 13, cursor: "pointer" }}>{c}</button>
+                <button key={c} type="button" className={s.suggestion} onClick={() => send(c)}>
+                  {c}
+                </button>
               ))}
+              <button type="button" className={s.suggestion} onClick={() => send(PORTFOLIO_EXAMPLE)}>
+                Review a sample portfolio
+              </button>
             </div>
-            <button type="button" onClick={() => send(PORTFOLIO_EXAMPLE)} style={{ padding: "12px 24px", minHeight: 44, borderRadius: 8, border: "1px solid #047857", background: "#047857", color: "#fff", fontSize: 14, fontWeight: 500, cursor: "pointer" }}>Try a sample portfolio question</button>
+            <Disclaimer style={{ marginTop: 40, textAlign: "left" }} />
           </div>
         ) : (
-          <div style={{ maxWidth: 900, margin: "0 auto" }}>
+          <div className={s.thread}>
             {messages.map((m) => <Bubble key={m.id} msg={m} />)}
-            {chat.isPending && <div role="status" style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 18 }}>Thinking…</div>}
+            {chat.isPending && (
+              <div role="status" className={s.thinking}>
+                <span className={s.dots} aria-hidden="true"><i /><i /><i /></span>
+                Looking it up
+              </div>
+            )}
             {chat.isError && (
               <div style={{ marginBottom: 18 }}>
                 <ErrorState
@@ -152,17 +180,32 @@ export default function ChatUI() {
               </div>
             )}
             <div ref={endRef} />
+            <Disclaimer style={{ marginTop: 8 }} />
           </div>
         )}
       </div>
 
-      <form onSubmit={onSubmit} style={{ padding: "16px 24px 20px", background: "var(--bg-surface)", borderTop: "1px solid var(--border)" }}>
-        <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", gap: 12, alignItems: "flex-end", background: "var(--bg-elevated)", borderRadius: 12, border: "1px solid var(--border)", padding: "10px 14px" }}>
-          <label htmlFor="chat-input" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Your question</label>
-          <textarea id="chat-input" ref={inputRef} value={input} rows={1} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} maxLength={4000} placeholder="Describe the analysis you need…" style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "var(--text-primary)", fontSize: 14, resize: "none", fontFamily: "inherit" }} />
-          <button type="submit" disabled={!input.trim() || chat.isPending} aria-label="Send" style={{ minWidth: 44, height: 44, borderRadius: 8, background: input.trim() && !chat.isPending ? "#047857" : "#9ca3af", border: "none", color: "#fff", cursor: input.trim() && !chat.isPending ? "pointer" : "not-allowed" }}>Send</button>
+      <form onSubmit={onSubmit} className={s.composerWrap}>
+        <div className={s.composer}>
+          <label htmlFor="chat-input" className={s.srOnly}>Your question</label>
+          <textarea
+            id="chat-input"
+            ref={inputRef}
+            value={input}
+            rows={1}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKey}
+            maxLength={4000}
+            placeholder="Ask about a stock, a sector or your holdings"
+            className={s.textarea}
+          />
+          <button type="submit" className={s.send} disabled={!input.trim() || chat.isPending} aria-label="Send">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+          </button>
         </div>
-        <div style={{ textAlign: "center", marginTop: 10, fontSize: 11, color: "var(--text-muted)" }}>AI can make mistakes. Verify anything you rely on.</div>
+        <div className={s.hint}>Enter to send, Shift+Enter for a new line. AI can be wrong: check the sources before relying on an answer.</div>
       </form>
     </div>
   );

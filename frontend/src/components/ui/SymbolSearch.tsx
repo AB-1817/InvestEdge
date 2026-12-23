@@ -32,7 +32,7 @@ export default function SymbolSearch({ onSubmit, busy, picks = [], placeholder =
           autoComplete="off"
           style={{ flex: "1 1 220px", padding: "11px 16px", minHeight: 44, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-elevated)", color: "var(--text-primary)", fontSize: 14 }}
         />
-        <button type="submit" disabled={!value.trim() || busy} style={{ padding: "11px 24px", minHeight: 44, borderRadius: 10, border: "none", background: "#047857", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+        <button type="submit" disabled={!value.trim() || busy} style={{ padding: "11px 24px", minHeight: 44, borderRadius: 10, border: "none", background: "var(--primary)", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           {busy ? "Working…" : submitLabel}
         </button>
       </form>

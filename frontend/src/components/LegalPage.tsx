@@ -41,7 +41,7 @@ export default function LegalPage({ file }: { file: (typeof LEGAL_PAGES)[number]
     <main id="main" style={{ maxWidth: 760, margin: "0 auto", padding: "24px 20px 64px", color: "var(--text-primary)", lineHeight: 1.7, fontSize: 14 }}>
       <p><Link to="/" style={{ color: "var(--text-muted)", fontSize: 12 }}>← Back to InvestEdge</Link></p>
       {missing.length > 0 && (
-        <div role="alert" style={{ border: "1px solid #d97706", borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div role="alert" style={{ border: "1px solid var(--warn)", borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 12 }}>
           This document is incomplete: the operator has not configured {missing.join(", ")}.
         </div>
       )}

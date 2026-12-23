@@ -4,13 +4,13 @@ import s from "./MarketRegime.module.css";
 import { QueryBoundary } from "./ui/QueryBoundary";
 import { Provenance } from "./ui/States";
 
-const THEMES: Record<string, string> = {
-  "Bull Run": "linear-gradient(135deg, #065f46 0%, #047857 100%)",
-  "Bear Phase": "linear-gradient(135deg, #7f1d1d 0%, #b91c1c 100%)",
-  "Sideways Chop": "linear-gradient(135deg, #78350f 0%, #b45309 100%)",
-  "High Volatility": "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 100%)",
+// The band stays dark; a small marker carries the regime's direction.
+const MARKER: Record<string, string> = {
+  "Bull Run": "#3ccf8e",
+  "Bear Phase": "#ff6b76",
+  "Sideways Chop": "#f0a832",
+  "High Volatility": "#a8acb3",
 };
-const NEUTRAL_THEME = "linear-gradient(135deg, #334155 0%, #475569 100%)";
 
 const fmt = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("en-IN"));
 const signed = (n: number | null) => (n == null ? "—" : `${n >= 0 ? "+" : ""}${n}%`);
@@ -29,8 +29,11 @@ function Body({ d }: { d: RegimeResult }) {
   const above = m.nifty != null && m.ema20 != null ? m.nifty > m.ema20 : null;
   return (
     <>
-      <section className={s.hero} style={{ background: THEMES[d.regime] ?? NEUTRAL_THEME }} aria-label="Current regime">
-        <div className={s.regime}>{d.regime}</div>
+      <section className={s.hero} aria-label="Current regime">
+        <div className={s.regime}>
+          <span className={s.marker} style={{ background: MARKER[d.regime] ?? "#a8acb3" }} aria-hidden="true" />
+          {d.regime}
+        </div>
         <p className={s.desc}>{d.description}</p>
         <div className={s.metrics}>
           <Metric label="Nifty 50" value={fmt(m.nifty)} />
@@ -52,8 +55,8 @@ function Body({ d }: { d: RegimeResult }) {
           <h2 id="perf" className={s.panelTitle}>Performance</h2>
           {([["20-day return", m.ret_20d], ["60-day return", m.ret_60d]] as const).map(([label, v]) => (
             <div key={label}>
-              <div className={s.row} style={{ borderBottom: 0 }}><span>{label}</span><b style={{ color: (v ?? 0) >= 0 ? "#15803d" : "#dc2626" }}>{signed(v)}</b></div>
-              <div className={s.bar} role="presentation"><div className={s.fill} style={{ width: `${Math.min(Math.abs(v ?? 0) * 5, 100)}%`, background: (v ?? 0) >= 0 ? "#16a34a" : "#ef4444" }} /></div>
+              <div className={s.row} style={{ borderBottom: 0 }}><span>{label}</span><b style={{ color: (v ?? 0) >= 0 ? "var(--up)" : "var(--down)" }}>{signed(v)}</b></div>
+              <div className={s.bar} role="presentation"><div className={s.fill} style={{ width: `${Math.min(Math.abs(v ?? 0) * 5, 100)}%`, background: (v ?? 0) >= 0 ? "var(--up)" : "var(--down)" }} /></div>
             </div>
           ))}
           <div className={s.note}>RSI {fmt(m.rsi)}{m.rsi == null ? "" : m.rsi > 70 ? " — above 70" : m.rsi < 30 ? " — below 30" : " — between 30 and 70"}</div>
