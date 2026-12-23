@@ -405,6 +405,8 @@ export interface Filing {
   headline: string;
   published_at: string;
   url: string | null;
+  /** pdf, xbrl (machine-readable XML data), zip, or page; null when there is no link. */
+  document_type?: "pdf" | "xbrl" | "zip" | "page" | null;
   feed: string;
 }
 export interface FilingsResponse {

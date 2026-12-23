@@ -9,7 +9,8 @@ const body = {
   active_companies: [{ company: "Tata Consultancy Services Limited", filings: 1 }],
   feeds: { announcements: { label: "Announcements", ok: true, count: 2 }, results: { label: "Financial results", ok: false, count: 0, error: "ConnectError" } },
   items: [
-    { id: "1", company: "Tata Consultancy Services Limited", symbol: "TCS", category: "Buyback", headline: "Buyback of equity shares", published_at: "2026-12-23T12:06:56+00:00", url: "https://nsearchives.nseindia.com/a.pdf", feed: "announcements" },
+    { id: "1", company: "Tata Consultancy Services Limited", symbol: "TCS", category: "Buyback", headline: "Buyback of equity shares", published_at: "2026-12-23T12:06:56+00:00", url: "https://nsearchives.nseindia.com/a.pdf", document_type: "pdf", feed: "announcements" },
+    { id: "3", company: "Mastek Limited", symbol: "MASTEK", category: "Management change", headline: "Change in Directors/KMP", published_at: "2026-12-23T12:03:23+00:00", url: "https://nsearchives.nseindia.in/corporate/xbrl/x.xml", document_type: "xbrl", feed: "announcements" },
     { id: "2", company: "Mystery Co Limited", symbol: null, category: "Dividend", headline: "Dividend declared", published_at: "2026-12-23T11:00:00+00:00", url: null, feed: "announcements" },
   ],
 };
@@ -31,7 +32,8 @@ describe("OpportunityRadar", () => {
   it("shows filings with source links, tickers only when known, and provenance", async () => {
     mount(() => new Response(JSON.stringify(body)));
     expect(await screen.findByText("TCS")).toBeInTheDocument();
-    expect(screen.getAllByText(/Read the filing on NSE/)).toHaveLength(1);       // the item without a url has no link
+    expect(screen.getAllByText(/Read the filing on NSE \(PDF\)/)).toHaveLength(1); // the item without a url has no link
+    expect(screen.getByText(/XBRL file, not a document/)).toBeInTheDocument();     // raw XML links are labelled as data
     expect(screen.getByText(/Source: NSE corporate filings/)).toBeInTheDocument();
     expect(screen.getByText(/3 fund NAV and debt notices are hidden/)).toBeInTheDocument();
   });

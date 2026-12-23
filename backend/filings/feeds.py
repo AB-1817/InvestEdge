@@ -150,9 +150,19 @@ def parse_feed(feed: Feed, xml_text: str) -> List[Dict[str, Any]]:
             "detail": " ".join(desc.split()),
             "published_at": published,
             "url": link or None,
+            "document_type": document_type(link),
             "feed": feed.key,
         })
     return items
+
+
+def document_type(link: str) -> str | None:
+    """What the exchange link points at. NSE posts some disclosures only as XBRL
+    data files (XML), which a browser shows as raw markup, so the UI labels them."""
+    if not link:
+        return None
+    ext = link.split("?", 1)[0].rsplit(".", 1)[-1].lower() if "." in link.rsplit("/", 1)[-1] else ""
+    return {"pdf": "pdf", "xml": "xbrl", "zip": "zip"}.get(ext, "page")
 
 
 async def fetch_feed_text(client: httpx.AsyncClient, feed: Feed) -> str:

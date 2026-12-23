@@ -37,7 +37,7 @@ test.describe("shell", () => {
           categories: { Buyback: 1 }, all_categories: ["Buyback"], active_companies: [{ company: "Tata Consultancy Services Limited", filings: 1 }],
           feeds: { announcements: { label: "Announcements", ok: true, count: 1 } },
           items: [{ id: "1", company: "Tata Consultancy Services Limited", symbol: "TCS", category: "Buyback", headline: "Buyback of equity shares",
-                    published_at: "2026-12-23T12:06:56+00:00", url: "https://nsearchives.nseindia.com/a.pdf", feed: "announcements" }],
+                    published_at: "2026-12-23T12:06:56+00:00", url: "https://nsearchives.nseindia.com/a.pdf", document_type: "pdf", feed: "announcements" }],
         },
       }),
     );

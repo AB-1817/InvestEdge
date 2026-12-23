@@ -6,6 +6,21 @@ import { QueryBoundary } from "./ui/QueryBoundary";
 import { Provenance, VisuallyHidden } from "./ui/States";
 import Disclaimer from "./Disclaimer";
 
+type DocType = NonNullable<Filing["document_type"]>;
+// NSE posts some disclosures only as XBRL data files; a browser shows those as raw XML.
+const DOC_LABEL: Record<DocType, string> = {
+  pdf: "Read the filing on NSE (PDF)",
+  xbrl: "Filing data on NSE (XBRL file, not a document)",
+  zip: "Download the filing from NSE (ZIP)",
+  page: "Open the filing on NSE",
+};
+const DOC_HINT: Record<DocType, string> = {
+  pdf: "The company's filing as a PDF",
+  xbrl: "NSE published this disclosure as structured XBRL data. Your browser will show it as XML markup; the summary above is taken from it.",
+  zip: "A ZIP archive of the filing",
+  page: "The exchange's page for this filing",
+};
+
 function FilingCard({ f }: { f: Filing }) {
   const when = formatAsOf(f.published_at);
   return (
@@ -22,8 +37,15 @@ function FilingCard({ f }: { f: Filing }) {
         {f.headline}
       </div>
       {f.url && (
-        <a className={s.src} href={f.url} target="_blank" rel="noopener noreferrer">
-          Read the filing on NSE<VisuallyHidden> (opens in a new tab)</VisuallyHidden> ↗
+        <a
+          className={s.src}
+          href={f.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={DOC_HINT[f.document_type ?? "page"]}
+        >
+          {DOC_LABEL[f.document_type ?? "page"]}
+          <VisuallyHidden> (opens in a new tab)</VisuallyHidden> ↗
         </a>
       )}
     </li>

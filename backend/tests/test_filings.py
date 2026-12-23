@@ -80,6 +80,17 @@ def test_parser_rejects_xml_entity_attacks():
         feeds.parse_feed(feeds.FEEDS[0], bomb)
 
 
+@pytest.mark.parametrize("link,expected", [
+    ("https://nsearchives.nseindia.com/corporate/A_1.pdf", "pdf"),
+    ("https://nsearchives.nseindia.in/corporate/xbrl/CIM_158_WebXMLFile_1.xml", "xbrl"),
+    ("https://nsearchives.nseindia.com/corporate/B.ZIP", "zip"),
+    ("https://www.nseindia.com/companies-listing/x", "page"),
+    ("", None),
+])
+def test_document_type_tells_pdfs_from_xbrl_data_files(link, expected):
+    assert feeds.document_type(link) == expected
+
+
 def test_exchange_ticker_prefix_is_used_and_hidden_from_the_headline(nse):
     body = client.get("/api/radar/filings?q=waaree").json()
     i = body["items"][0]
