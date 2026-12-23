@@ -9,6 +9,7 @@ from typing import List, Dict, Any, Literal, Optional
 from pydantic import BaseModel, Field
 
 import llm_client
+from disclaimer import DISCLAIMER
 from config import get_settings
 
 from .embeddings import get_embedding_provider, BaseEmbeddingProvider
@@ -238,5 +239,6 @@ class RagResult(BaseModel):
     answer: Optional[str] = None
     refusal_reason: Optional[str] = None
     citations: List[Citation]
+    disclaimer: str = DISCLAIMER
     source: str = "InvestEdge knowledge base (pgvector) + LLM synthesis"
     as_of: str

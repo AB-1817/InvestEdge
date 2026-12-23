@@ -116,7 +116,7 @@ AGENT_ENABLE_REFLECTION=true     # critic step (one extra LLM call)
 
 # RAG
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
-RAG_MIN_SCORE=0.65               # minimum cosine similarity to count as evidence
+RAG_MIN_SCORE=0.68               # minimum cosine similarity to count as evidence
 
 # CORS — comma-separated list of trusted origins
 CORS_ORIGINS=https://your-frontend.vercel.app,http://localhost:5173

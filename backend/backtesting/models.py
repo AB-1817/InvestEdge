@@ -79,6 +79,18 @@ class PerformanceSummary(BaseModel):
     sortino_ratio: Optional[float] = None
 
 
+BACKTEST_LIMITATIONS = [
+    "Survivorship bias: symbols come from today's NSE instrument master, so companies that were delisted, "
+    "merged or suspended during the period are not available. Results for a stock that exists today are "
+    "likely to look better than a portfolio chosen in the past without hindsight.",
+    "Prices are exchange candles that may not be adjusted for splits, bonus issues or dividends, which "
+    "can distort returns around those events.",
+    "Strategy parameters were not tuned out-of-sample. A single-symbol history is one path; past "
+    "performance does not indicate future results.",
+    "Costs are flat assumptions (fee and slippage per side); real impact cost, taxes and liquidity limits are not modelled.",
+]
+
+
 class BacktestResult(BaseModel):
     symbol: str
     display_name: str
@@ -90,6 +102,7 @@ class BacktestResult(BaseModel):
     parameters: Dict[str, Any]
     generated_at: str
     disclosure: str
+    limitations: List[str] = Field(default_factory=lambda: list(BACKTEST_LIMITATIONS))
 
 
 class SignalEvidenceRequest(BaseModel):

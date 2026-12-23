@@ -30,10 +30,7 @@ MAX_HISTORY_MESSAGES = 20
 MAX_CONVERSATIONS = 1000
 CONVERSATION_TTL_SECONDS = 2 * 3600
 MAX_TOOL_RESULT_CHARS = 6000
-DISCLAIMER = (
-    "For research and education only. Not investment advice. InvestEdge is not a SEBI-registered "
-    "Research Analyst or Investment Adviser. AI tools are used to generate this content."
-)
+from disclaimer import DISCLAIMER  # noqa: E402
 
 SYSTEM_PROMPT = """You are InvestEdge AI, a data-driven research assistant for Indian equities (NSE/BSE). \
 You provide facts, metrics and sources for research and education. You never give investment advice or \

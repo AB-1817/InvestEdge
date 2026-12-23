@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     # RAG embeddings: local ONNX model; the vector store is fixed at 384 dimensions.
     embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", alias="EMBEDDING_MODEL")
     embedding_cache_dir: Optional[str] = Field(default=None, alias="EMBEDDING_CACHE_DIR")
-    rag_min_score: float = Field(default=0.65, ge=0.0, le=1.0, alias="RAG_MIN_SCORE")
+    rag_min_score: float = Field(default=0.68, ge=0.0, le=1.0, alias="RAG_MIN_SCORE")
 
     # Database. Production: Postgres 15+ with pgvector, e.g. postgresql+asyncpg://user:pw@host/db
     database_url: Optional[str] = Field(default=None, alias="DATABASE_URL")

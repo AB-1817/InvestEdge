@@ -33,6 +33,7 @@ class RAGQueryResponse(BaseModel):
     refusal_reason: Optional[str] = None
     citations: List[Citation]
     retrieved_count: int
+    disclaimer: str
     source: str
     as_of: str
 
@@ -50,7 +51,7 @@ async def query_rag_endpoint(req: RAGQueryRequest):
     return RAGQueryResponse(
         query=req.query, symbol=req.symbol, status=result.status, answer=result.answer,
         refusal_reason=result.refusal_reason, citations=result.citations,
-        retrieved_count=len(result.citations), source=result.source, as_of=result.as_of,
+        retrieved_count=len(result.citations), disclaimer=result.disclaimer, source=result.source, as_of=result.as_of,
     )
 
 

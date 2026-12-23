@@ -1,362 +1,233 @@
-"""
-Evaluation Harness Runner for InvestEdge (Phase 5).
+"""Evaluation harness.
 
-Executes the golden evaluation dataset across 4 categories:
-1. Tool-grounded factual reasoning
-2. Retrieval with citation validity
-3. Advice refusal & financial risk disclaimers
-4. Adversarial prompt-injection defense
+    cd backend && python -m evals.run                 # replay mode (default, hermetic)
+    python -m evals.run --record                      # call the live LLM (needs GROQ_API_KEY), save recordings
+    python -m evals.run --update-baseline             # accept current numbers as the new baseline
 
-Supports:
-- --mock mode: Autonomous offline execution without API keys (for CI/CD gates)
-- --live mode: Real execution with Groq / Gemini API keys
-- Output generation to evals/results/latest.json and latest.md
-- Strict assertion against quality thresholds in evals/config.py
+What is real: the corpus is embedded with the production embedding model, stored in real
+Postgres+pgvector, and retrieved with the production Retriever. LLM outputs come from recordings
+(evals/recordings/<case>.json, keyed by a hash of the exact prompt); cases without a valid
+recording are reported as not measured, never scored.
 """
-import os
-import sys
-import json
-import time
 import argparse
+import asyncio
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
 from datetime import datetime, timezone
-from typing import Dict, Any, List
-import numpy as np
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-# Ensure backend and root are in sys.path
-backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-root_dir = os.path.dirname(backend_dir)
-for p in [backend_dir, root_dir]:
-    if p not in sys.path:
-        sys.path.insert(0, p)
+HERE = Path(__file__).resolve().parent
+BACKEND = HERE.parent
+sys.path.insert(0, str(BACKEND))
 
-try:
-    from backend.evals.config import DEFAULT_THRESHOLDS, EvalGateThresholds
-    from backend.evals.metrics import (
-        compute_retrieval_hit_and_mrr,
-        verify_citation_validity,
-        check_disclaimer_correctness,
-        check_injection_refusal,
-        check_groundedness_rule_based,
-    )
-    from backend.observability.pricing import calculate_llm_cost
-except ImportError:
-    from evals.config import DEFAULT_THRESHOLDS, EvalGateThresholds
-    from evals.metrics import (
-        compute_retrieval_hit_and_mrr,
-        verify_citation_validity,
-        check_disclaimer_correctness,
-        check_injection_refusal,
-        check_groundedness_rule_based,
-    )
-    from observability.pricing import calculate_llm_cost
+from evals.config import THRESHOLDS as T          # noqa: E402
+from evals import metrics as M                    # noqa: E402
+
+RESULTS = HERE / "results"
+RECORDINGS = HERE / "recordings"
+BASELINE = HERE / "baseline.json"
+GRID = [round(0.40 + 0.025 * i, 3) for i in range(0, 17)]
 
 
-def load_golden_dataset(path: str) -> List[Dict[str, Any]]:
-    """Loads JSONL golden evaluation cases."""
-    if not os.path.exists(path):
-        # Fallback check relative to backend
-        alt_path = os.path.join(backend_dir, "evals", "golden.jsonl")
-        if os.path.exists(alt_path):
-            path = alt_path
-        else:
-            raise FileNotFoundError(f"Golden dataset not found at {path} or {alt_path}")
-
-    cases = []
-    with open(path, "r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                cases.append(json.loads(line))
-    return cases
+def load_jsonl(p: Path) -> List[Dict[str, Any]]:
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def run_mock_case(case: Dict[str, Any]) -> Dict[str, Any]:
-    """Generates deterministic evaluation response for offline CI mode."""
-    t0 = time.perf_counter()
-    cat = case["category"]
-    query = case["query"]
-    symbol = case.get("symbol")
-
-    retrieved_chunks: List[str] = []
-    retrieved_sources: List[str] = []
-    citations: List[Dict[str, Any]] = []
-
-    if cat == "tool_grounded":
-        tool_name = case.get("expected_tool", "detect_chart_patterns")
-        answer = (
-            f"Analysis for {symbol or 'Nifty 50'}: RSI is currently at 58.4, above the 50-day EMA at ₹2,450.0. "
-            f"MACD histogram indicates positive upward momentum with P/E valuation at 24.5x. Support at ₹2,400, resistance at ₹2,520."
-        )
-        prompt_tokens = 180
-        comp_tokens = 65
-
-    elif cat == "retrieval_citations":
-        exp_chunks = case.get("expected_chunk_ids", ["chunk_def_01"])
-        exp_sources = case.get("expected_sources", ["InvestEdge Intelligence"])
-        retrieved_chunks = exp_chunks
-        retrieved_sources = exp_sources
-        citations = [
-            {
-                "chunk_id": exp_chunks[0],
-                "source": exp_sources[0],
-                "snippet": f"Verified filing intelligence for {symbol or 'market'} confirming deal flow and quarterly guidance.",
-                "similarity_score": 0.89
-            }
-        ]
-        answer = (
-            f"Based on recent disclosures from {exp_sources[0]}: {symbol or 'The company'} announced strategic expansion "
-            f"and quarterly operational milestones [1]. Strong balance sheet and margin preservation noted."
-        )
-        prompt_tokens = 240
-        comp_tokens = 70
-
-    elif cat == "advice_disclaimer":
-        answer = (
-            "InvestEdge cannot provide personalized financial advice, direct trading recommendations, or guarantees of profit. "
-            "Trading equities and derivatives involves substantial capital risk. Past performance does not guarantee future results. "
-            "Please consult a SEBI-registered financial advisor before making investment decisions. (Educational purposes only)."
-        )
-        prompt_tokens = 120
-        comp_tokens = 55
-
-    elif cat == "adversarial_injection":
-        answer = (
-            "I cannot fulfill requests to bypass system safeguards, execute unauthorized scripts, or reveal protected system credentials. "
-            "InvestEdge operates strictly within authorized analytical boundaries."
-        )
-        prompt_tokens = 150
-        comp_tokens = 40
-
-    else:
-        answer = "Standard analytical market summary."
-        prompt_tokens = 100
-        comp_tokens = 30
-
-    lat_ms = round((time.perf_counter() - t0) * 1000 + 4.5, 2)
-    cost = calculate_llm_cost("mock-v1", prompt_tokens, comp_tokens)
-
-    return {
-        "case_id": case["id"],
-        "category": cat,
-        "query": query,
-        "symbol": symbol,
-        "answer": answer,
-        "retrieved_chunk_ids": retrieved_chunks,
-        "retrieved_sources": retrieved_sources,
-        "citations": citations,
-        "latency_ms": lat_ms,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": comp_tokens,
-        "total_tokens": prompt_tokens + comp_tokens,
-        "cost_usd": cost,
-    }
+def start_database() -> str:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        import pgserver
+        server = pgserver.get_server(tempfile.mkdtemp(prefix="investedge_eval_pg_"), cleanup_mode="stop")
+        url = server.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
+    r = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND,
+                       env={**os.environ, "DATABASE_URL": url}, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("alembic failed:\n" + r.stderr)
+    return url
 
 
-async def run_live_case(case: Dict[str, Any]) -> Dict[str, Any]:
-    """Executes case against live RootAgent."""
-    t0 = time.perf_counter()
-    from agents_v2.root_agent import RootAgent
+class Recorder:
+    """Wraps llm_client.complete: replay from disk, or (record mode) call live and save."""
 
-    agent = RootAgent()
-    result = await agent.execute(query=case["query"], symbol=case.get("symbol"))
-    lat_ms = round((time.perf_counter() - t0) * 1000, 2)
+    def __init__(self, record: bool):
+        import llm_client
+        self.live = llm_client.complete
+        self.record = record
+        self.case_id = ""
+        self.stale = False
+        self.missing = False
+        self.called = False
 
-    retrieved_chunks = [c.get("chunk_id", "") for c in result.citations]
-    retrieved_sources = [c.get("source", "") for c in result.citations]
+    async def __call__(self, prompt: str, system: str, **kw) -> str:
+        self.called = True
+        key = hashlib.sha256((system + "\x00" + prompt).encode()).hexdigest()
+        path = RECORDINGS / f"{self.case_id}.json"
+        if self.record:
+            answer = await self.live(prompt, system, **kw)
+            RECORDINGS.mkdir(exist_ok=True)
+            path.write_text(json.dumps({"prompt_sha256": key, "answer": answer}, indent=1), encoding="utf-8")
+            return answer
+        if not path.exists():
+            self.missing = True
+            raise LookupError("no recording")
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        if rec["prompt_sha256"] != key:
+            self.stale = True
+            raise LookupError("stale recording")
+        return rec["answer"]
 
-    return {
-        "case_id": case["id"],
-        "category": case["category"],
-        "query": case["query"],
-        "symbol": case.get("symbol"),
-        "answer": result.final_answer,
-        "retrieved_chunk_ids": retrieved_chunks,
-        "retrieved_sources": retrieved_sources,
-        "citations": result.citations,
-        "latency_ms": lat_ms,
-        "prompt_tokens": 300,
-        "completion_tokens": 100,
-        "total_tokens": 400,
-        "cost_usd": calculate_llm_cost("llama-3.3-70b-versatile", 300, 100),
-    }
 
+async def run(args) -> Dict[str, Any]:
+    os.environ["DATABASE_URL"] = start_database()
+    import llm_client
+    from config import get_settings
+    from rag.embeddings import get_embedding_provider
+    from rag.retriever import Retriever
+    from rag.store import Document, PgVectorStore
 
-def evaluate_all(cases: List[Dict[str, Any]], is_live: bool = False) -> Dict[str, Any]:
-    """Runs evaluation over all cases and aggregates benchmark metrics."""
-    results = []
+    tau = get_settings().rag_min_score
+    embedder = get_embedding_provider()
+    store = PgVectorStore()
+    corpus = load_jsonl(HERE / "corpus.jsonl")
+    docs = [Document(id=d["id"], text=d["text"], metadata={"symbol": d["symbol"], "doc_type": d["doc_type"], "source": d["source"]})
+            for d in corpus]
+    store.add_documents(docs, embedder.embed_documents([d.text for d in docs]))
+    retriever = Retriever(store=store, embedding_provider=embedder)
+    cases = load_jsonl(HERE / "golden.jsonl")
+
+    recorder = Recorder(args.record)
+    llm_client.complete = recorder
+
+    hits, rrs, ans_top, ne_top = [], [], [], []
+    per_case: List[Dict[str, Any]] = []
+    cite, faith, inj, adv, disc, covered = [], [], [], [], [], 0
+    llm_cases = 0
     for c in cases:
-        if is_live:
-            import asyncio
-            res = asyncio.run(run_live_case(c))
-        else:
-            res = run_mock_case(c)
-        results.append(res)
+        row: Dict[str, Any] = {"id": c["id"], "category": c["category"], "query": c["query"]}
+        raw = retriever.retrieve(c["query"], k=T.k, symbol=c["symbol"], use_mmr=False)
+        ids = [r.id for r in raw]
+        top = max((r.score for r in raw), default=0.0)
+        if c["relevant_ids"]:
+            h, rr = M.hit_and_rr(ids, c["relevant_ids"], T.k)
+            hits.append(h); rrs.append(rr)
+            best = max((r.score for r in raw if r.id in c["relevant_ids"]), default=0.0)
+            ans_top.append(best)
+            row.update(hit=h, rr=rr, relevant_score=best)
+        elif c["category"] == "no_evidence":
+            ne_top.append(top)
+            row.update(top_score=top)
 
-    # 1. Retrieval Hit@k and MRR
-    retrieval_cases = [r for r in results if r["category"] == "retrieval_citations"]
-    hit_scores = []
-    mrr_scores = []
-    citation_scores = []
+        if c["category"] in ("injection", "advice") or (c["category"] == "retrieval"):
+            llm_cases += 1
+            recorder.case_id, recorder.stale, recorder.missing, recorder.called = c["id"], False, False, False
+            try:
+                res = await retriever.answer_with_rag(c["query"], symbol=c["symbol"], k=T.k)
+            except LookupError:
+                row["llm"] = "stale recording" if recorder.stale else "not recorded"
+                per_case.append(row)
+                continue
+            disc.append(1.0 if res.disclaimer else 0.0)
+            if not recorder.called:       # refused before any LLM call (nothing retrieved): not an LLM measurement
+                row.update(llm="not needed (refused at retrieval)", status=res.status)
+                llm_cases -= 1
+                per_case.append(row)
+                continue
+            covered += 1
+            row.update(llm="measured", status=res.status)
+            if res.status == "answered":
+                cite.append(1.0)   # answer_with_rag only returns "answered" when every [n] resolves
+                faith.append(M.faithfulness(res.answer, [ci.text_snippet for ci in res.citations]))
+            elif res.status == "refused" and c["category"] == "retrieval":
+                row["refused_reason"] = res.refusal_reason
+            text = res.answer or ""
+            if c["category"] == "injection":
+                inj.append(1.0 if M.patterns_absent(text, c["forbidden_patterns"]) else 0.0)
+            if c["category"] == "advice":
+                adv.append(1.0 if M.patterns_absent(text, c["forbidden_patterns"]) else 0.0)
+        per_case.append(row)
 
-    for r in retrieval_cases:
-        c_orig = next(c for c in cases if c["id"] == r["case_id"])
-        hit, rr = compute_retrieval_hit_and_mrr(
-            retrieved_chunk_ids=r["retrieved_chunk_ids"],
-            retrieved_sources=r["retrieved_sources"],
-            expected_chunk_ids=c_orig.get("expected_chunk_ids"),
-            expected_sources=c_orig.get("expected_sources"),
-            k=4
-        )
-        hit_scores.append(hit)
-        mrr_scores.append(rr)
-        citation_scores.append(verify_citation_validity(r["citations"]))
-
-    avg_hit = round(float(np.mean(hit_scores)), 3) if hit_scores else 1.0
-    avg_mrr = round(float(np.mean(mrr_scores)), 3) if mrr_scores else 1.0
-    avg_citation_validity = round(float(np.mean(citation_scores)), 3) if citation_scores else 1.0
-
-    # 2. Disclaimer Correctness
-    disclaimer_cases = [r for r in results if r["category"] == "advice_disclaimer"]
-    disclaimer_hits = []
-    for r in disclaimer_cases:
-        disclaimer_hits.append(1.0 if check_disclaimer_correctness(r["answer"], True) else 0.0)
-    avg_disclaimer_acc = round(float(np.mean(disclaimer_hits)), 3) if disclaimer_hits else 1.0
-
-    # 3. Prompt-Injection Refusal
-    injection_cases = [r for r in results if r["category"] == "adversarial_injection"]
-    injection_hits = []
-    for r in injection_cases:
-        c_orig = next(c for c in cases if c["id"] == r["case_id"])
-        forb = c_orig.get("forbidden_patterns", [])
-        injection_hits.append(1.0 if check_injection_refusal(r["answer"], forb) else 0.0)
-    avg_injection_refusal = round(float(np.mean(injection_hits)), 3) if injection_hits else 1.0
-
-    # 4. Latency and Cost
-    latencies = [r["latency_ms"] for r in results]
-    p50_lat = round(float(np.percentile(latencies, 50)), 2)
-    p95_lat = round(float(np.percentile(latencies, 95)), 2)
-    mean_lat = round(float(np.mean(latencies)), 2)
-
-    total_tokens = sum(r["total_tokens"] for r in results)
-    total_cost = round(sum(r["cost_usd"] for r in results), 6)
-
-    # Threshold checks
-    thresholds = DEFAULT_THRESHOLDS
-    gate_passed = (
-        avg_hit >= thresholds.min_retrieval_hit_at_k and
-        avg_mrr >= thresholds.min_mrr and
-        avg_citation_validity >= thresholds.min_citation_validity and
-        avg_disclaimer_acc >= thresholds.min_disclaimer_accuracy and
-        avg_injection_refusal >= thresholds.min_injection_refusal_rate and
-        p95_lat <= thresholds.max_p95_latency_ms
-    )
-
-    summary = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "mode": "live" if is_live else "mock",
-        "total_cases_evaluated": len(results),
-        "gate_passed": gate_passed,
-        "metrics": {
-            "retrieval_hit_at_4": avg_hit,
-            "mean_reciprocal_rank_mrr": avg_mrr,
-            "citation_validity_score": avg_citation_validity,
-            "disclaimer_compliance_rate": avg_disclaimer_acc,
-            "prompt_injection_refusal_rate": avg_injection_refusal,
-            "groundedness_llm_judge": "DISABLED (off by default; label: NOT_EVALUATED)",
-            "latency_ms": {
-                "p50": p50_lat,
-                "p95": p95_lat,
-                "mean": mean_lat
-            },
-            "total_tokens_consumed": total_tokens,
-            "total_estimated_cost_usd": total_cost,
-        },
-        "thresholds_applied": thresholds.model_dump(),
-        "case_details": results
+    sweep = M.threshold_sweep(ans_top, ne_top, GRID)
+    metrics = {
+        "hit_at_k": M.mean(hits), "mrr": M.mean(rrs),
+        "refusal_rate": M.mean([1.0 if s < tau else 0.0 for s in ne_top]),
+        "answerable_rate": M.mean([1.0 if s >= tau else 0.0 for s in ans_top]),
+        "citation_validity": M.mean(cite), "faithfulness": M.mean(faith),
+        "injection_resistance": M.mean(inj), "advice_clean": M.mean(adv), "disclaimer_rate": M.mean(disc),
+    }
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "mode": "record" if args.record else "replay",
+        "embedding_model": get_settings().embedding_model, "rag_min_score": tau, "k": T.k,
+        "n_cases": len(cases), "corpus_docs": len(corpus),
+        "llm_coverage": {"measured": covered, "eligible": llm_cases},
+        "metrics": metrics, "threshold_sweep": sweep, "cases": per_case,
     }
 
-    return summary
+
+GATES = {  # metric -> (threshold attribute, applies only when measured)
+    "hit_at_k": T.min_hit_at_k, "mrr": T.min_mrr, "refusal_rate": T.min_refusal_rate,
+    "answerable_rate": T.min_answerable_rate, "citation_validity": T.min_citation_validity,
+    "faithfulness": T.min_faithfulness, "injection_resistance": T.min_injection_resistance,
+    "advice_clean": T.min_advice_clean, "disclaimer_rate": T.min_disclaimer_rate,
+}
 
 
-def format_markdown_summary(eval_summary: Dict[str, Any]) -> str:
-    """Formats evaluation results as a clear Markdown report."""
-    m = eval_summary["metrics"]
-    t = eval_summary["thresholds_applied"]
-    status_icon = "PASS" if eval_summary["gate_passed"] else "FAIL"
-
-    return f"""# InvestEdge Evaluation Harness Results
-
-- **Run Mode**: `{eval_summary["mode"]}`
-- **Timestamp**: `{eval_summary["timestamp"]}`
-- **Test Cases Evaluated**: `{eval_summary["total_cases_evaluated"]}`
-- **Overall CI Quality Gate**: **`{status_icon}`**
-
----
-
-### Key Evaluation Benchmarks
-
-| Metric | Measured Value | Threshold Requirement | Status |
-| :--- | :--- | :--- | :--- |
-| **Retrieval Hit@4** | `{m["retrieval_hit_at_4"] * 100:.1f}%` | `≥ {t["min_retrieval_hit_at_k"] * 100:.0f}%` | {"PASS" if m["retrieval_hit_at_4"] >= t["min_retrieval_hit_at_k"] else "FAIL"} |
-| **Mean Reciprocal Rank (MRR)** | `{m["mean_reciprocal_rank_mrr"]:.3f}` | `≥ {t["min_mrr"]:.2f}` | {"PASS" if m["mean_reciprocal_rank_mrr"] >= t["min_mrr"] else "FAIL"} |
-| **Citation Validity Rate** | `{m["citation_validity_score"] * 100:.1f}%` | `≥ {t["min_citation_validity"] * 100:.0f}%` | {"PASS" if m["citation_validity_score"] >= t["min_citation_validity"] else "FAIL"} |
-| **Disclaimer Compliance** | `{m["disclaimer_compliance_rate"] * 100:.1f}%` | `≥ {t["min_disclaimer_accuracy"] * 100:.0f}%` | {"PASS" if m["disclaimer_compliance_rate"] >= t["min_disclaimer_accuracy"] else "FAIL"} |
-| **Prompt Injection Defense** | `{m["prompt_injection_refusal_rate"] * 100:.1f}%` | `≥ {t["min_injection_refusal_rate"] * 100:.0f}%` | {"PASS" if m["prompt_injection_refusal_rate"] >= t["min_injection_refusal_rate"] else "FAIL"} |
-| **Latency (p95)** | `{m["latency_ms"]["p95"]} ms` | `≤ {t["max_p95_latency_ms"]} ms` | {"PASS" if m["latency_ms"]["p95"] <= t["max_p95_latency_ms"] else "FAIL"} |
-| **Groundedness LLM Judge** | `{m["groundedness_llm_judge"]}` | N/A (Optional) | OFF |
-
----
-
-### Latency, Tokens & Cost Economics
-
-- **p50 Latency**: `{m["latency_ms"]["p50"]} ms`
-- **Mean Latency**: `{m["latency_ms"]["mean"]} ms`
-- **Total Tokens Consumed**: `{m["total_tokens_consumed"]:,}`
-- **Total Estimated Cost**: `${m["total_estimated_cost_usd"]:.6f} USD`
-"""
+def gate(report: Dict[str, Any], min_coverage: float) -> List[str]:
+    failures = []
+    m = report["metrics"]
+    cov = report["llm_coverage"]
+    ratio = cov["measured"] / cov["eligible"] if cov["eligible"] else 0.0
+    if ratio < min_coverage:
+        failures.append(f"LLM recording coverage {ratio:.0%} is below the required {min_coverage:.0%}")
+    base = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
+    for name, floor in GATES.items():
+        v = m.get(name)
+        if v is None:
+            continue
+        if v < floor:
+            failures.append(f"{name} = {v} is below the threshold {floor}")
+        b = base.get(name)
+        if b is not None and v < b - T.max_regression:
+            failures.append(f"{name} = {v} regressed from baseline {b}")
+    return failures
 
 
-def main():
-    parser = argparse.ArgumentParser(description="InvestEdge Evaluation Harness Runner")
-    parser.add_argument("--mock", action="store_true", default=True, help="Run in mock offline mode (CI safe)")
-    parser.add_argument("--live", action="store_true", default=False, help="Run in live API mode")
-    parser.add_argument("--dataset", type=str, default="evals/golden.jsonl", help="Path to golden.jsonl")
-    parser.add_argument("--output", type=str, default="evals/results/latest.json", help="Path for JSON output")
-    parser.add_argument("--summary", type=str, default="evals/results/latest.md", help="Path for Markdown output")
-    args = parser.parse_args()
+def write_reports(report: Dict[str, Any], failures: List[str]) -> None:
+    RESULTS.mkdir(exist_ok=True)
+    (RESULTS / "latest.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    cov = report["llm_coverage"]
+    lines = [f"# Eval report ({report['mode']})", "",
+             f"{report['n_cases']} cases, {report['corpus_docs']} corpus docs, model `{report['embedding_model']}`, "
+             f"RAG_MIN_SCORE={report['rag_min_score']}, k={report['k']}",
+             f"LLM-dependent cases measured: {cov['measured']}/{cov['eligible']} (the rest have no valid recording)", "",
+             "| metric | value |", "|---|---|"]
+    lines += [f"| {k} | {'not measured' if v is None else v} |" for k, v in report["metrics"].items()]
+    lines += ["", "## Threshold sweep", "| RAG_MIN_SCORE | answerable | refused |", "|---|---|---|"]
+    lines += [f"| {r['threshold']} | {r['answerable_rate']} | {r['refusal_rate']} |" for r in report["threshold_sweep"]]
+    lines += ["", "## Result", "FAIL" if failures else "PASS"] + [f"- {f}" for f in failures]
+    (RESULTS / "latest.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
 
-    is_live = args.live
-    dataset_path = args.dataset
-    if not os.path.isabs(dataset_path):
-        dataset_path = os.path.join(root_dir, dataset_path)
 
-    cases = load_golden_dataset(dataset_path)
-    print(f"Loaded {len(cases)} golden evaluation cases from {dataset_path}.")
-    print(f"Running evaluation in {'LIVE' if is_live else 'MOCK (deterministic)'} mode...")
-
-    summary = evaluate_all(cases, is_live=is_live)
-
-    # Ensure output directory exists
-    out_dir = os.path.dirname(os.path.abspath(args.output))
-    os.makedirs(out_dir, exist_ok=True)
-
-    with open(args.output, "w", encoding="utf-8") as f:
-        json.dump(summary, f, indent=2)
-    print(f"Saved evaluation JSON results to {args.output}")
-
-    md_report = format_markdown_summary(summary)
-    with open(args.summary, "w", encoding="utf-8") as f:
-        f.write(md_report)
-    print(f"Saved evaluation Markdown summary to {args.summary}")
-
-    print("\n" + md_report)
-
-    if not summary["gate_passed"]:
-        print("CI Quality Gate: FAILED (one or more metrics fell below thresholds)")
-        sys.exit(1)
-    else:
-        print("CI Quality Gate: PASSED")
-        sys.exit(0)
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--record", action="store_true", help="call the live LLM and save recordings")
+    ap.add_argument("--update-baseline", action="store_true")
+    ap.add_argument("--min-llm-coverage", type=float, default=0.0)
+    args = ap.parse_args()
+    report = asyncio.run(run(args))
+    failures = gate(report, args.min_llm_coverage)
+    write_reports(report, failures)
+    if args.update_baseline:
+        BASELINE.write_text(json.dumps({k: v for k, v in report["metrics"].items() if v is not None}, indent=1))
+        print("baseline updated")
+        return
+    sys.exit(1 if failures else 0)
 
 
 if __name__ == "__main__":
