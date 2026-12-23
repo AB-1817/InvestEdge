@@ -1,4 +1,4 @@
-"""The only module that talks to the LLM provider (Groq, OpenAI-compatible API).
+"""The only module that talks to LLM providers (Groq first, optional Gemini fallback; both OpenAI-compatible).
 
 Every call is recorded in llm_metrics. Failures raise LLMError subclasses (HTTPException, so
 routes surface 502/503/504); nothing here returns made-up text. Key rotation on 429/5xx is
@@ -9,6 +9,7 @@ import json
 import logging
 import time
 import uuid
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -20,7 +21,31 @@ from config import get_settings
 logger = logging.getLogger("investedge.llm")
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-PROVIDER = "groq"
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+PROVIDER = "groq"  # primary; each response and metrics row carries the provider that actually answered
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    url: str
+    keys: tuple[str, ...]
+    model: str
+
+
+def configured_providers() -> List[Provider]:
+    """Providers with a key, in the order they are tried."""
+    s = get_settings()
+    chain = [
+        Provider("groq", GROQ_API_URL, tuple(s.groq_keys), s.chat_model),
+        Provider("gemini", GEMINI_API_URL, tuple(s.gemini_keys), s.gemini_model),
+    ]
+    return [p for p in chain if p.keys]
+
+
+def require_configured() -> None:
+    if not configured_providers():
+        raise LLMNotConfigured()
 
 
 class LLMError(HTTPException):
@@ -68,7 +93,8 @@ class LLMResponse(BaseModel):
 
 
 def _redact(text: str) -> str:
-    for k in get_settings().groq_keys:
+    s = get_settings()
+    for k in (*s.groq_keys, *s.gemini_keys):
         text = text.replace(k, "[redacted]")
     return text
 
@@ -91,11 +117,12 @@ def _parse_tool_calls(message: Dict[str, Any]) -> List[LLMToolCall]:
 
 
 async def _record(trace_id: str, model: str, usage: Dict[str, Any], latency_ms: float, status: str,
-                  endpoint: str, error: Optional[str] = None, user_id: Optional[str] = None) -> None:
+                  endpoint: str, error: Optional[str] = None, user_id: Optional[str] = None,
+                  provider: str = PROVIDER) -> None:
     try:
         from observability.metrics import record_llm_call
         await record_llm_call(
-            trace_id=trace_id, provider=PROVIDER, model=model,
+            trace_id=trace_id, provider=provider, model=model,
             prompt_tokens=int(usage.get("prompt_tokens") or 0),
             completion_tokens=int(usage.get("completion_tokens") or 0),
             latency_ms=latency_ms, status=status, error_message=error, endpoint=endpoint,
@@ -117,60 +144,76 @@ async def chat(
     timeout: float = 30.0,
 ) -> LLMResponse:
     settings = get_settings()
-    keys = settings.groq_keys
-    if not keys:
+    providers = configured_providers()
+    if not providers:
         raise LLMNotConfigured()
-    model = model or settings.chat_model
     trace_id = trace_id or f"trace_{uuid.uuid4().hex[:16]}"
-    payload: Dict[str, Any] = {
-        "model": model, "messages": messages, "temperature": temperature,
-        "max_tokens": max_tokens or settings.chat_max_tokens,
-    }
+    base: Dict[str, Any] = {"messages": messages, "temperature": temperature,
+                            "max_tokens": max_tokens or settings.chat_max_tokens}
     if tools:
-        payload["tools"] = tools
-        payload["tool_choice"] = "auto"
+        base["tools"] = tools
+        base["tool_choice"] = "auto"
     if json_mode:
-        payload["response_format"] = {"type": "json_object"}
+        base["response_format"] = {"type": "json_object"}
 
     t0 = time.perf_counter()
+    # One attempt per (provider, key), in order. The caller's model applies to the primary provider only.
+    attempts = [(prov, key, model if i == 0 and model else prov.model)
+                for i, prov in enumerate(providers) for key in prov.keys]
     res: Optional[httpx.Response] = None
-    try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            for i, key in enumerate(keys):
-                res = await client.post(GROQ_API_URL, json=payload,
-                                        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-                if res.status_code in (429,) or res.status_code >= 500:
-                    if i < len(keys) - 1:
-                        logger.warning("LLM key #%d returned %s; trying key #%d", i + 1, res.status_code, i + 2)
-                        continue
+    last_error: Optional[BaseException] = None
+    # Move on after rate limits, server errors, bad credentials, timeouts and network failures. A 400 means
+    # our request is wrong; another provider will not fix it.
+    retryable = (401, 403, 408, 429)
+    used, model = attempts[0][0], attempts[0][2]
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for n, (prov, key, model_for) in enumerate(attempts):
+            used, model = prov, model_for
+            final = n == len(attempts) - 1
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            for tries in (1, 2):
+                try:
+                    res = await client.post(prov.url, json={**base, "model": model_for}, headers=headers)
+                    last_error = None
+                except httpx.HTTPError as e:
+                    res, last_error = None, e
+                    logger.warning("LLM %s attempt %d failed: %s", prov.name, n + 1, type(e).__name__)
+                    break
+                # The last attempt gets one short retry on a rate limit or overload.
+                if final and tries == 1 and res.status_code in (429, 503):
                     await asyncio.sleep(0.5)
-                    res = await client.post(GROQ_API_URL, json=payload,
-                                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                    continue
                 break
-    except httpx.TimeoutException:
-        await _record(trace_id, model, {}, round((time.perf_counter() - t0) * 1000, 2), "error", endpoint, "timeout")
-        raise LLMTimeout() from None
-    except httpx.HTTPError as e:
-        await _record(trace_id, model, {}, round((time.perf_counter() - t0) * 1000, 2), "error", endpoint, type(e).__name__)
-        raise LLMUpstreamError("provider unreachable") from None
+            failed = res is None or res.status_code in retryable or res.status_code >= 500
+            if not failed:
+                break
+            if not final:
+                logger.warning("LLM %s attempt %d failed (%s); trying the next key or provider", prov.name, n + 1,
+                               "network" if res is None else res.status_code)
 
     latency = round((time.perf_counter() - t0) * 1000, 2)
-    assert res is not None
+    if res is None:
+        if isinstance(last_error, httpx.TimeoutException):
+            await _record(trace_id, model, {}, latency, "error", endpoint, "timeout", provider=used.name)
+            raise LLMTimeout() from None
+        await _record(trace_id, model, {}, latency, "error", endpoint,
+                      type(last_error).__name__ if last_error else "no response", provider=used.name)
+        raise LLMUpstreamError("provider unreachable") from None
     if not res.is_success:
         try:
             msg = res.json().get("error", {}).get("message") or f"status {res.status_code}"
         except Exception:
             msg = f"status {res.status_code}"
         msg = _redact(msg)
-        await _record(trace_id, model, {}, latency, "error", endpoint, msg)
+        await _record(trace_id, model, {}, latency, "error", endpoint, msg, provider=used.name)
         raise LLMUpstreamError(msg)
 
     data = res.json()
     usage = data.get("usage") or {}
     message = ((data.get("choices") or [{}])[0].get("message")) or {}
-    await _record(trace_id, model, usage, latency, "success", endpoint)
+    await _record(trace_id, model, usage, latency, "success", endpoint, provider=used.name)
     return LLMResponse(
-        content=message.get("content") or "", tool_calls=_parse_tool_calls(message), model=model,
+        content=message.get("content") or "", tool_calls=_parse_tool_calls(message), model=model, provider=used.name,
         prompt_tokens=int(usage.get("prompt_tokens") or 0), completion_tokens=int(usage.get("completion_tokens") or 0),
         total_tokens=int(usage.get("total_tokens") or 0), latency_ms=latency, trace_id=trace_id,
         raw_message={"role": "assistant", "content": message.get("content"), "tool_calls": message.get("tool_calls")},

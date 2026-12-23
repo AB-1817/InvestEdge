@@ -15,7 +15,7 @@ test, and watch the `deploy` job.
 | Memorystore (Redis) or any Redis 6+ | Required in production: rate limiting, LLM budget counters and the Arq queue. |
 | Supabase project | Auth + row-level security. Apply `backend/db/supabase_schema.sql`. |
 | Artifact Registry (Docker) repo | The workflow pushes `investedge-api:<git sha>`. |
-| Secret Manager secrets | `GROQ_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BROKER_TOKEN_KEY`, `UPSTOX_ACCESS_TOKEN`, `SENTRY_DSN` (can be empty). |
+| Secret Manager secrets | `GROQ_API_KEY` (and optionally `GEMINI_API_KEY` for the fallback; add it to the `secrets:` list in `backend-ci.yml` once it exists), `DATABASE_URL`, `REDIS_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BROKER_TOKEN_KEY`, `UPSTOX_ACCESS_TOKEN`, `SENTRY_DSN` (can be empty). |
 | A licensed market-data credential | Upstox or Angel. Production refuses to start without one; yfinance is development-only. |
 
 The service refuses to boot in production when a required variable is missing (`config.validate_for_startup`).

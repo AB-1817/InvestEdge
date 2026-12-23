@@ -28,7 +28,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 | Backend | Python 3.11, FastAPI, SQLAlchemy and Alembic |
 | Data | Postgres 15+ with pgvector in production; SQLite for local development. Redis for rate limits, budgets and the job queue |
 | Auth | Supabase JWT; broker tokens encrypted with Fernet |
-| LLM | Groq (default Llama 3.3 70B) through one shared client |
+| LLM | Groq (default Llama 3.3 70B), with optional Gemini fallback, through one shared client |
 | Market data | Upstox or Angel One in production; yfinance in development only. See [backend/data/LICENSING.md](backend/data/LICENSING.md) |
 | Telemetry | LLM call metrics in the database. Sentry and OpenTelemetry only if configured |
 | Delivery | GitHub Actions, Docker, Google Cloud Run (API), GitHub Pages (frontend) |
@@ -59,7 +59,7 @@ To fill the vector store, an admin (Supabase `app_metadata.role = "admin"`) call
 
 ## Configuration
 
-All backend settings are in [`backend/config.py`](backend/config.py) and listed in [`.env.example`](.env.example). With `ENVIRONMENT=production` the API refuses to start if any of these is missing: `GROQ_API_KEY`, `CORS_ORIGINS`, `REDIS_URL`, a Postgres `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BROKER_TOKEN_KEY`, and credentials for Upstox or Angel One.
+All backend settings are in [`backend/config.py`](backend/config.py) and listed in [`.env.example`](.env.example). With `ENVIRONMENT=production` the API refuses to start if any of these is missing: an LLM key (`GROQ_API_KEY` or `GEMINI_API_KEY`), `CORS_ORIGINS`, `REDIS_URL`, a Postgres `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BROKER_TOKEN_KEY`, and credentials for Upstox or Angel One.
 
 Frontend settings (`frontend/.env.example`): `VITE_API_URL` (required for production builds), Supabase keys, and the operator details shown in the legal pages (`VITE_OPERATOR_NAME`, `VITE_CONTACT_EMAIL`, `VITE_GRIEVANCE_OFFICER`, `VITE_JURISDICTION`, `VITE_LEGAL_DATE`). The legal pages show a warning until these are set. No LLM key ever goes in the frontend.
 
@@ -86,6 +86,7 @@ Verified by automated tests: authentication on every non-public route, the "unav
 Not verified yet:
 - The Docker image build, the Cloud Run deploy job and `docker-compose.yml` have not been run against real infrastructure.
 - The Upstox and Angel One adapters are tested only against hand-written fixtures, not live accounts.
+- The Gemini fallback is tested only against mocked responses. Tool calling and key handling have not been run against the live Gemini API.
 - LLM answer quality (citation validity, faithfulness, injection resistance) has not been measured; it needs a recorded run with a key. Retrieval metrics come from a small synthetic corpus and show regressions, not production quality.
 - Fundamentals, analyst targets, earnings dates and news have no licensed source. In production those features report "unavailable".
 - The legal documents are drafts.

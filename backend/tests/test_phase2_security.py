@@ -5,8 +5,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-import chat_service
-from config import Settings, reset_settings_cache, validate_for_startup
+from config import Settings, get_settings, reset_settings_cache, validate_for_startup
 from main import app
 from rate_limiter import InMemoryStore, RedisStore, get_client_ip, match_tier
 
@@ -63,7 +62,7 @@ def test_chat_server_owns_payload_and_validates_tool_args(monkeypatch):
 
     first = captured[0]
     assert first["messages"][0]["role"] == "system"
-    assert first["model"] == chat_service.get_settings().chat_model
+    assert first["model"] == get_settings().chat_model
     assert first["max_tokens"] <= 1024
     assert {t["function"]["name"] for t in first["tools"]} == {
         "analyze_chart_patterns", "get_fundamental_opportunity", "analyze_portfolio"}

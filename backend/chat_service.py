@@ -16,7 +16,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 import llm_client
 from auth import AuthUser, current_user
-from config import get_settings
 from db.conversation_repo import ConversationRepository
 from llm_budget import get_budget
 from tool_args import ChartArgs, FundamentalArgs, PortfolioArgs
@@ -114,11 +113,8 @@ class ChatRequest(BaseModel):
     conversation_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
-def get_server_groq_key() -> str:
-    keys = get_settings().groq_keys
-    if not keys:
-        raise llm_client.LLMNotConfigured()
-    return keys[0]
+def require_llm() -> None:
+    llm_client.require_configured()
 
 
 async def _run_tool(name: str, raw_args: str) -> Dict[str, Any]:
@@ -162,13 +158,14 @@ def _for_llm(result: Dict[str, Any]) -> str:
 
 @router.post("/chat")
 async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
-    get_server_groq_key()
+    require_llm()
     cid = req.conversation_id or uuid.uuid4().hex
     trace_id = f"trace_{uuid.uuid4().hex[:16]}"
     history = await ConversationRepository.get(cid, user.id)
     if history is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     tokens_used = 0
+    provider_used = "unknown"
     history.append({"role": "user", "content": req.message})
 
     messages: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
@@ -179,6 +176,7 @@ async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(curr
     for _ in range(MAX_TOOL_TURNS):
         resp = await llm_client.chat(messages, tools=TOOLS, temperature=0.3, endpoint="/api/chat", trace_id=trace_id)
         tokens_used += resp.total_tokens
+        provider_used = resp.provider
         reply = resp.content
         if not resp.tool_calls:
             break
@@ -209,6 +207,6 @@ async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(curr
         "charts": charts,
         "tools_used": tools_used,
         "disclaimer": DISCLAIMER,
-        "source": "LLM (Groq) with InvestEdge market-data tools",
+        "source": f"LLM ({provider_used}) with InvestEdge market-data tools",
         "as_of": datetime.now(timezone.utc).isoformat(),
     }

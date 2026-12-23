@@ -14,7 +14,7 @@ flowchart TD
         AGENTS["agents_v2: root agent, six sub-agents, optional critic"]
         RAG["rag: embeddings, retriever, ingest, store"]
         DATA["data: provider service, circuit breaker, cache"]
-        LLM["llm_client: one Groq client, retries, token accounting"]
+        LLM["llm_client: one OpenAI-compatible client, key and provider fallback, token accounting"]
         MW --> ROUTES
         ROUTES --> AGENTS & RAG & DATA
         AGENTS --> LLM & RAG & DATA
@@ -24,7 +24,8 @@ flowchart TD
     API --> PG[("Postgres + pgvector<br/>signals, conversations, LLM calls, RAG chunks")]
     API --> REDIS[("Redis<br/>rate limits, daily token budget, job queue")]
     WORKER["Arq worker: outcome evaluation, RAG ingest"] --> PG & REDIS
-    LLM --> GROQ["Groq"]
+    LLM --> GROQ["Groq (primary)"]
+    LLM -. "fallback" .-> GEM["Gemini (optional)"]
     DATA --> BROKER["Upstox / Angel One (production)<br/>yfinance (development only)"]
     MW --> SUPA["Supabase: auth keys (JWKS), broker_tokens with RLS"]
     API -. "only if configured" .-> OBS["Sentry, OTLP traces"]

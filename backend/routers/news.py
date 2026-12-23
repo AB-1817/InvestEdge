@@ -80,7 +80,7 @@ async def intelligence_stream():
     )
     stream_text = await common._groq_chat(prompt, system="You summarize market headlines neutrally. Output only the 2-sentence summary.")
     if not stream_text:
-        raise HTTPException(503, detail=unavailable("LLM (Groq)", "summary generation failed"))
+        raise HTTPException(503, detail=unavailable("LLM", "summary generation failed"))
 
     data = {"text": stream_text, "headlines": titles, "source": "Yahoo Finance News Feed + LLM summary", "as_of": _now_iso()}
     set_cached("intelligence_stream", data, ttl_seconds=300)
@@ -126,7 +126,7 @@ async def synthesize_news(req: SynthesisReq):
     )
     summary = await common._groq_chat(prompt, system="You summarize financial news factually and neutrally, citing only the headlines given.")
     if not summary:
-        raise HTTPException(503, detail=unavailable("LLM (Groq)", "summary generation failed"))
+        raise HTTPException(503, detail=unavailable("LLM", "summary generation failed"))
 
     return {
         "query": req.query,

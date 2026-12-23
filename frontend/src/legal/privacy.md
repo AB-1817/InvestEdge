@@ -17,7 +17,7 @@ We do not sell personal data.
 ### 2. Who else receives it
 
 - **Supabase** (authentication, and database hosting if used) processes account data.
-- **Groq** (AI model provider) receives your message and the market context needed to answer it. Do not enter information you would not want sent to an AI provider.
+- **Groq** (AI model provider) receives your message and the market context needed to answer it. If the operator has configured a fallback, **Google** (Gemini API) may receive them instead when Groq is unavailable. Do not enter information you would not want sent to an AI provider.
 - **Cloud hosting providers** run the service and store its database.
 - **Error monitoring** (Sentry) and tracing are used only if the operator switches them on. Request bodies, cookies, query strings and user details are removed before an event is sent.
 - **Google Fonts** serves the typefaces used by the app.
