@@ -1,7 +1,9 @@
+import type { CSSProperties } from "react";
+
 export const DISCLAIMER_TEXT =
   "For research and education only. Not investment advice. InvestEdge is not a SEBI-registered Research Analyst or Investment Adviser. AI tools are used to generate this content.";
 
-export default function Disclaimer({ style }) {
+export default function Disclaimer({ style }: { style?: CSSProperties }) {
   return (
     <div
       role="note"
@@ -22,17 +24,4 @@ export default function Disclaimer({ style }) {
   );
 }
 
-export function formatAsOf(iso) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return null;
-  return d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-}
-
-export function Unavailable({ source, asOf }) {
-  return (
-    <span style={{ color: "var(--text-muted)", fontSize: 12, fontFamily: "Inter, sans-serif" }}>
-      Data unavailable{source ? ` (${source})` : ""}{asOf ? ` · checked ${formatAsOf(asOf)}` : ""}
-    </span>
-  );
-}
+export { formatAsOf } from "../lib/format";

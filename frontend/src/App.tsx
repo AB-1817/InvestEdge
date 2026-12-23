@@ -1,0 +1,97 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense, useMemo } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ApiError } from "./api";
+import { supabase, useSession } from "./auth";
+import ErrorBoundary from "./components/ErrorBoundary";
+import Login from "./components/Login";
+import OnboardingGuide from "./components/OnboardingGuide";
+import Sidebar from "./components/Sidebar";
+import { ErrorState, Loading, SkipLink } from "./components/ui/States";
+import { configError } from "./config";
+import { idForPath, pathFor } from "./routes";
+import { ThemeProvider } from "./theme";
+
+const Dashboard = lazy(() => import("./components/Dashboard"));
+const ChatUI = lazy(() => import("./components/ChatUI"));
+const StocksAnalysis = lazy(() => import("./components/StocksAnalysis"));
+const ChartIntelligence = lazy(() => import("./components/ChartIntelligence"));
+const Portfolio = lazy(() => import("./components/Portfolio"));
+const NewsRAG = lazy(() => import("./components/NewsRAG"));
+const EarningsPredictor = lazy(() => import("./components/EarningsPredictor"));
+const MarketRegime = lazy(() => import("./components/MarketRegime"));
+const BacktestEngine = lazy(() => import("./components/BacktestEngine"));
+const SignalTrackRecord = lazy(() => import("./components/SignalTrackRecord"));
+
+export function makeQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+      },
+    },
+  });
+}
+
+function Shell() {
+  const session = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const user = useMemo(
+    () => (session?.user.email ? { name: session.user.email.split("@")[0] ?? "", email: session.user.email } : null),
+    [session],
+  );
+  const onNav = (id: string) => navigate(pathFor(id));
+
+  if (session === undefined) return <Loading label="Checking your session" />;
+  if (!session) return <Login />;
+
+  return (
+    <div className="app-shell">
+      <SkipLink target="main" />
+      <Sidebar user={user} onSignOut={() => void supabase?.auth.signOut()} />
+      <main id="main" className="main-content" tabIndex={-1}>
+        <ErrorBoundary resetKey={location.pathname}>
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="/" element={<Dashboard onNav={onNav} />} />
+              <Route path="/chat" element={<ChatUI />} />
+              <Route path="/stocks" element={<StocksAnalysis />} />
+              <Route path="/chart" element={<ChartIntelligence onNav={onNav} />} />
+              <Route path="/portfolio" element={<Portfolio />} />
+              <Route path="/news" element={<NewsRAG />} />
+              <Route path="/earnings" element={<EarningsPredictor />} />
+              <Route path="/regime" element={<MarketRegime />} />
+              <Route path="/backtest" element={<BacktestEngine />} />
+              <Route path="/track-record" element={<SignalTrackRecord />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
+      </main>
+      <OnboardingGuide currentView={idForPath(location.pathname)} onNav={onNav} />
+    </div>
+  );
+}
+
+export default function App() {
+  const client = useMemo(makeQueryClient, []);
+  if (configError) {
+    return (
+      <div style={{ padding: 24 }}>
+        <ErrorState message={configError} />
+      </div>
+    );
+  }
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <Shell />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
+  );
+}

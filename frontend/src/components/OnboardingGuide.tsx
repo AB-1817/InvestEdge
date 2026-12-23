@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 
+interface Rect { top: number; left: number; width: number; height: number }
+interface CardPos { top: number; left: number; width?: number }
+
 export const ONBOARDING_STEPS = [
   {
     id: "welcome",
@@ -7,7 +10,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='home']",
     badge: "GETTING STARTED",
     title: "Welcome to InvestEdge",
-    description: "Your AI-powered financial intelligence workspace for researching, analyzing, and validating Indian equity opportunities.",
+    description: "A research workspace for Indian equities. It supports your own analysis and is not investment advice.",
   },
   {
     id: "dashboard",
@@ -15,7 +18,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='home']",
     badge: "OVERVIEW",
     title: "Your Market Dashboard",
-    description: "Get a real-time overview of Indian equity indices (Nifty 50, Sensex), portfolio highlights, quick technical screeners, and live market sentiment.",
+    description: "See Indian equity indices and market headlines. Each figure shows its source and time, or says when data is unavailable.",
   },
   {
     id: "stocks",
@@ -23,7 +26,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='stocks']",
     badge: "STOCK ANALYSIS",
     title: "Explore a Stock",
-    description: "Search any NSE/BSE ticker for interactive price action charts, technical overlays (RSI, EMA 20/50, MACD), fundamental metrics, and AI intelligence summaries.",
+    description: "Search an NSE ticker for price charts, technical indicators (RSI, EMA 20/50, MACD) and an AI-written summary of them.",
   },
   {
     id: "chat",
@@ -31,7 +34,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='chat']",
     badge: "AI ASSISTANT",
     title: "Ask Market Brain",
-    description: "Interact with our conversational AI assistant to trigger technical pattern scans, fundamental valuations, and portfolio health diagnostics.",
+    description: "Ask the AI assistant questions about stocks and markets. Answers can be wrong; check them against the cited sources.",
   },
   {
     id: "backtest",
@@ -39,7 +42,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='backtest']",
     badge: "QUANT BACKTESTER",
     title: "Validate Strategies",
-    description: "Backtest quantitative trading models (RSI Oversold, Golden Cross, MACD) against historical data with realistic transaction cost & slippage modeling.",
+    description: "Test simple strategies (RSI, Golden Cross, MACD) on historical prices with flat fee and slippage assumptions. Read the limitations shown with each result.",
   },
   {
     id: "trackrecord",
@@ -47,7 +50,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='trackrecord']",
     badge: "TRANSPARENCY LEDGER",
     title: "Measure Signal Performance",
-    description: "Review the live immutable signal ledger, win rate %, Nifty 50 alpha, and verifiable outcome tracking for complete analytical transparency.",
+    description: "Review the ledger of past signals and how they turned out against Nifty 50. Small samples are flagged.",
   },
   {
     id: "earnings",
@@ -55,7 +58,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='earnings']",
     badge: "EVENT STUDY",
     title: "Study Earnings Reactions",
-    description: "Analyze historical quarterly earnings surprises and post-earnings price reactions to evaluate pricing expectations ahead of corporate results.",
+    description: "Look at how a stock's price moved after past earnings announcements. This is historical context, not a forecast.",
   },
   {
     id: "portfolio",
@@ -63,7 +66,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: "[data-onboarding-nav='portfolio']",
     badge: "PORTFOLIO RISK",
     title: "Review Portfolio Risk",
-    description: "Receive automated portfolio health scoring, concentration risk analysis, and individual holding technical & fundamental recommendations.",
+    description: "Enter your holdings to see concentration and technical readings for each. These are indicators, not recommendations.",
   },
   {
     id: "complete",
@@ -71,7 +74,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: null,
     badge: "TOUR COMPLETE",
     title: "You're Ready to Explore",
-    description: "You're all set! Navigate freely across InvestEdge tools to enhance your equity research and trading workflow.",
+    description: "Explore the tools at your own pace. Restart this tour any time from the sidebar.",
   },
 ];
 
@@ -81,10 +84,11 @@ const LOCAL_STORAGE_KEY = "investedge_onboarding_completed";
  * Intelligent helper to determine if a target DOM element is an interactive control.
  * Prevents accidental tour advancement when the user clicks buttons, inputs, links, tabs, or dropdowns.
  */
-const isInteractiveControl = (el) => {
+const isInteractiveControl = (el: Element | null): boolean => {
   if (!el || el === document.body || el === document.documentElement) return false;
 
   const tag = el.tagName ? el.tagName.toLowerCase() : "";
+  const htmlEl = el as HTMLElement;
   if (["button", "a", "input", "textarea", "select", "option", "label", "summary", "details"].includes(tag)) {
     return true;
   }
@@ -94,7 +98,7 @@ const isInteractiveControl = (el) => {
     return true;
   }
 
-  if (el.style && el.style.cursor === "pointer") {
+  if (htmlEl.style && htmlEl.style.cursor === "pointer") {
     return true;
   }
 
@@ -103,20 +107,27 @@ const isInteractiveControl = (el) => {
     if (compStyle && compStyle.cursor === "pointer") {
       return true;
     }
-  } catch (err) {}
+  } catch { /* computed style unavailable */ }
 
   return el.parentElement ? isInteractiveControl(el.parentElement) : false;
 };
 
-export default function OnboardingGuide({ currentView, onNav, isManualStart, onManualClose }) {
+interface Props {
+  currentView: string;
+  onNav: (id: string) => void | Promise<void>;
+  isManualStart?: boolean;
+  onManualClose?: () => void;
+}
+
+export default function OnboardingGuide({ currentView, onNav, isManualStart = false, onManualClose }: Props) {
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const [targetRect, setTargetRect] = useState(null);
-  const [cardPos, setCardPos] = useState({ top: 0, left: 0 });
+  const [targetRect, setTargetRect] = useState<Rect | null>(null);
+  const [cardPos, setCardPos] = useState<CardPos>({ top: 0, left: 0 });
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
 
-  const cardRef = useRef(null);
-  const retryTimerRef = useRef(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Check initial first-time status or manual start trigger
   useEffect(() => {
@@ -146,7 +157,7 @@ export default function OnboardingGuide({ currentView, onNav, isManualStart, onM
     };
   }, []);
 
-  const currentStep = ONBOARDING_STEPS[stepIndex] || ONBOARDING_STEPS[0];
+  const currentStep = ONBOARDING_STEPS[stepIndex] ?? ONBOARDING_STEPS[0]!;
 
   // Navigate to required view for step
   useEffect(() => {
@@ -297,14 +308,14 @@ export default function OnboardingGuide({ currentView, onNav, isManualStart, onM
   useEffect(() => {
     if (!active) return;
 
-    const handleGlobalClick = (e) => {
+    const handleGlobalClick = (e: MouseEvent) => {
       // 1. Exclude clicks inside the onboarding guide card itself
-      if (cardRef.current && cardRef.current.contains(e.target)) {
+      if (cardRef.current && cardRef.current.contains(e.target as Node)) {
         return;
       }
 
       // 2. Exclude clicks on actual application controls (buttons, links, inputs, tabs, dropdowns, etc.)
-      if (isInteractiveControl(e.target)) {
+      if (isInteractiveControl(e.target as Element)) {
         return;
       }
 
@@ -312,7 +323,7 @@ export default function OnboardingGuide({ currentView, onNav, isManualStart, onM
       nextStep();
     };
 
-    const handleKeyDown = (e) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         dismiss();
       }

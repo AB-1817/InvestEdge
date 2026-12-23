@@ -43,3 +43,7 @@ evals/results/
 .venv/
 .coverage
 htmlcov/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/

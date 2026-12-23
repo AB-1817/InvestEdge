@@ -85,7 +85,6 @@ async def market_regime() -> dict[str, Any]:
                 "ret_60d": sf(ret_60d),
             },
             "ai_insight": ai_insight,
-            "regime_days": 29,
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "source": regime_src,
             "as_of": regime_as_of,

@@ -1,0 +1,50 @@
+import { expect, setup, test } from "./fixtures";
+
+test.describe("shell", () => {
+  test.beforeEach(async ({ page }) => setup(page));
+
+  test("dashboard says data is unavailable instead of inventing numbers", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText(/data unavailable/i).first()).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("NaN");
+  });
+
+  test("skip link and main landmark exist", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("main, [role=main]").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /skip to/i })).toHaveCount(1);
+  });
+
+  test("unknown routes redirect home", async ({ page }) => {
+    await page.goto("/does-not-exist");
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("navigates to the backtester and shows its strategies", async ({ page }) => {
+    await page.route("http://api.test/api/backtest/strategies", (r) =>
+      r.fulfill({ json: { strategies: [{ id: "rsi_reversion", name: "RSI Mean Reversion", description: "d" }] } }),
+    );
+    await page.goto("/backtest");
+    await expect(page.getByRole("heading", { name: /backtester/i })).toBeVisible();
+    await expect(page.getByLabel("Strategy")).toContainText("RSI Mean Reversion");
+  });
+
+  test("portfolio starts with an empty input", async ({ page }) => {
+    await page.goto("/portfolio");
+    await expect(page.getByRole("textbox").first()).toHaveValue("");
+  });
+});
+
+test("signed-out visitors see the login screen, not the app", async ({ page }) => {
+  await page.route("http://supabase.test/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /sign in|log in|continue/i }).first()).toBeVisible();
+});
+
+test("no horizontal overflow on small screens", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "mobile project only");
+  await setup(page);
+  await page.goto("/");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});

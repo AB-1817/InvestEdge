@@ -1,0 +1,397 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch, isUnavailable, type Unavailable } from "./api";
+
+export interface IndexQuote {
+  price: number;
+  change_pct: number;
+  source: string;
+  as_of: string;
+}
+export type IndexResult = IndexQuote | Unavailable;
+export interface Indices {
+  nifty?: IndexResult;
+  sensex?: IndexResult;
+  banknifty?: IndexResult;
+}
+
+export interface NewsArticle {
+  title: string;
+  publisher?: string;
+  symbol?: string;
+  link?: string;
+  time?: string;
+  source?: string;
+}
+export interface NewsFeed {
+  articles: NewsArticle[];
+  total?: number;
+  source?: string;
+  as_of?: string;
+}
+export interface NewsStream {
+  text?: string;
+  source?: string;
+  as_of?: string;
+}
+
+export const useIndices = () => useQuery({ queryKey: ["indices"], queryFn: ({ signal }) => apiFetch<Indices>("/api/market/indices", { signal }), refetchInterval: 60_000 });
+export const useNews = (limit?: number) =>
+  useQuery({ queryKey: ["news"], queryFn: ({ signal }) => apiFetch<NewsFeed>("/api/news", { signal }), select: (d: NewsFeed) => (limit ? { ...d, articles: d.articles.slice(0, limit) } : d) });
+export const useNewsStream = () => useQuery({ queryKey: ["news-stream"], queryFn: ({ signal }) => apiFetch<NewsStream>("/api/news/stream", { signal }) });
+
+export function isIndexQuote(d: IndexResult | undefined): d is IndexQuote {
+  return !!d && !isUnavailable(d) && d.price != null;
+}
+
+export interface RegimeMetrics {
+  nifty: number | null;
+  ema20: number | null;
+  ema50: number | null;
+  rsi: number | null;
+  atr: number | null;
+  atr_pct: number | null;
+  ret_20d: number | null;
+  ret_60d: number | null;
+}
+export interface RegimeResult {
+  regime: string;
+  description: string;
+  color: string;
+  metrics: RegimeMetrics;
+  ai_insight: string | null;
+  generated_at: string;
+  source: string;
+  as_of: string;
+}
+export const useRegime = () =>
+  useQuery({ queryKey: ["regime"], queryFn: ({ signal }) => apiFetch<RegimeResult>("/api/market/regime", { signal }), refetchInterval: 5 * 60_000 });
+
+export interface EarningsFactor {
+  pts: string;
+  factor: string;
+  desc: string;
+}
+export interface EarningsSetup {
+  symbol: string;
+  setup_score: number;
+  base_score: number;
+  verdict: string;
+  signals: EarningsFactor[];
+  metrics: { ret_10d: number; vol_ratio: number; news_sentiment: string; rec?: string | null; upside?: number | null };
+  ai_analysis: string | null;
+  source: string;
+  as_of: string;
+}
+export const useEarningsSetup = (symbol: string | null) =>
+  useQuery({
+    queryKey: ["earnings", symbol],
+    enabled: !!symbol,
+    queryFn: ({ signal }) => apiFetch<EarningsSetup>(`/api/earnings/predict/${encodeURIComponent(symbol ?? "")}`, { signal }),
+  });
+
+export interface FundamentalSignal {
+  type: string;
+  detail: string;
+  sentiment: "positive" | "caution" | string;
+}
+export interface Opportunity {
+  display: string;
+  name?: string | null;
+  sector?: string | null;
+  industry?: string | null;
+  current_price?: number | null;
+  market_cap?: string | null;
+  analyst?: { target_mean?: number | null; upside_pct?: number | null; recommendation?: string | null; num_analysts?: number | null };
+  fundamentals?: { pe?: number | null; roe?: string | null; revenue_growth?: string | null; debt_equity?: string | null; dividend_yield?: string | null };
+  signals?: FundamentalSignal[];
+  source?: string;
+  as_of?: string;
+}
+export const useOpportunity = (symbol: string) =>
+  useQuery({ queryKey: ["opportunity", symbol], queryFn: ({ signal }) => apiFetch<Opportunity>("/api/opportunity", { method: "POST", body: { symbol }, signal }) });
+
+interface AgentCard {
+  badge?: string;
+  highlight?: string;
+  backtest?: string;
+  recommendation?: string | null;
+  headlines?: string[];
+}
+export interface Explanation {
+  net_signal: string;
+  signal_color?: string;
+  synthesis?: string | null;
+  agreement?: { agents_agreeing: number; of: number; total_weighted_score: number };
+  agent_contributions?: { chart_agent?: AgentCard; fundamental_agent?: AgentCard; news_agent?: AgentCard; regime_agent?: AgentCard };
+  risk_factors?: string[];
+  source?: string;
+  as_of?: string;
+}
+export const useExplanation = (symbol: string) =>
+  useQuery({ queryKey: ["explain", symbol], queryFn: ({ signal }) => apiFetch<Explanation>(`/api/orchestrate/explain/${encodeURIComponent(symbol)}`, { signal }) });
+
+export interface Candle {
+  time?: string;
+  open?: number | null;
+  high?: number | null;
+  low?: number | null;
+  close?: number | null;
+  ema20?: number | null;
+  ema50?: number | null;
+}
+export interface PatternSignal {
+  type: string;
+  direction: "bullish" | "bearish" | "neutral" | string;
+  strength?: string;
+  detail: string;
+}
+export interface PatternResult {
+  display: string;
+  bias: string;
+  bias_counts?: { bullish: number; bearish: number };
+  price: {
+    current: number;
+    open?: number;
+    high?: number;
+    low?: number;
+    change_pct?: number | null;
+    rsi?: number | null;
+    ema20?: number | null;
+    ema50?: number | null;
+    ema200?: number | null;
+    atr?: number | null;
+    "52w_high"?: number | null;
+    "52w_low"?: number | null;
+  };
+  chart_data: Candle[];
+  signals: PatternSignal[];
+  backtest?: string | null;
+  source?: string;
+  as_of?: string;
+}
+export const usePatterns = (symbol: string | null, period: "3mo" | "6mo" | "1y") =>
+  useQuery({
+    queryKey: ["patterns", symbol, period],
+    enabled: !!symbol,
+    queryFn: ({ signal }) => apiFetch<PatternResult>("/api/patterns", { method: "POST", body: { symbol, period }, signal }),
+  });
+
+import { useMutation } from "@tanstack/react-query";
+
+export interface HoldingInput {
+  symbol: string;
+  qty: number;
+  avg_cost: number;
+}
+export interface HoldingRow {
+  symbol: string;
+  error?: string;
+  qty?: number;
+  avg_cost?: number;
+  current_price?: number | null;
+  pnl?: number | null;
+  pnl_pct?: number | null;
+  weight_pct?: number | null;
+  signal?: "accumulate" | "hold" | "review" | string;
+  signal_reason?: string;
+}
+export interface PortfolioResult {
+  holdings: HoldingRow[];
+  summary: { total_invested: number; total_current: number; total_pnl: number; total_pnl_pct: number; count: number };
+  source?: string;
+  as_of?: string;
+}
+export interface RiskFlag {
+  flag: string;
+  agent: string;
+  severity: string;
+  detail: string;
+}
+export interface DoctorResult {
+  score: number;
+  grade: string;
+  issues: string[];
+  suggestions: string[];
+  sector_allocation: Record<string, number>;
+  regime: { regime?: string | null; description?: string; color?: string } & Partial<Unavailable>;
+  allocation_summary?: string;
+  relevant_news: { title: string; symbol?: string }[];
+  risk_flags: RiskFlag[];
+  synthesized_advice?: string;
+  ai_advice?: string;
+  source?: string;
+  as_of?: string;
+}
+export const useAnalyzePortfolio = () =>
+  useMutation({
+    mutationFn: async (holdings: HoldingInput[]) => {
+      const [portfolio, doctor] = await Promise.all([
+        apiFetch<PortfolioResult>("/api/portfolio", { method: "POST", body: { holdings } }),
+        apiFetch<DoctorResult>("/api/portfolio/doctor", { method: "POST", body: { holdings } }),
+      ]);
+      return { portfolio, doctor };
+    },
+  });
+
+export interface LlmMetrics {
+  total_calls: number;
+  latency_ms: { p50: number; p95: number };
+  tokens: { total: number };
+  costs: { total_cost_usd: number };
+  error_rate_pct: number;
+}
+export interface LlmCall {
+  trace_id: string;
+  model: string;
+  latency_ms: number;
+  estimated_cost_usd: number;
+}
+/** Operator telemetry. Non-admin users get 403, which the panel treats as "not for you", not as an error. */
+export const useLlmMetrics = () =>
+  useQuery({ queryKey: ["llm-metrics"], retry: false, queryFn: ({ signal }) => apiFetch<LlmMetrics>("/api/v2/metrics/llm?hours=24", { signal }) });
+export const useLlmRecent = (enabled: boolean) =>
+  useQuery({ queryKey: ["llm-recent"], enabled, retry: false, queryFn: ({ signal }) => apiFetch<{ records: LlmCall[] }>("/api/v2/metrics/llm/recent?limit=10", { signal }) });
+
+export interface ChatResponse {
+  reply: string;
+  conversation_id: string;
+  trace_id?: string;
+  charts?: PatternResult[];
+}
+
+export interface Synthesis {
+  status?: "answered" | "refused";
+  summary: string | null;
+  refusal_reason?: string | null;
+  citations?: { source?: string; url?: string | null; published_at?: string | null }[];
+  sources?: unknown[];
+  analyzed_stocks?: string[];
+  disclaimer?: string;
+  source?: string;
+  as_of?: string;
+  trace_id?: string;
+}
+export const useSynthesize = () =>
+  useMutation({ mutationFn: (query: string) => apiFetch<Synthesis>("/api/news/synthesize", { method: "POST", body: { query } }) });
+export const useNewsFeed = (filter: { symbol?: string; q?: string }) =>
+  useQuery({
+    queryKey: ["news-feed", filter],
+    queryFn: ({ signal }) => {
+      const p = new URLSearchParams();
+      if (filter.symbol) p.set("symbol", filter.symbol);
+      else if (filter.q) p.set("q", filter.q);
+      const qs = p.toString();
+      return apiFetch<NewsFeed>(`/api/news${qs ? `?${qs}` : ""}`, { signal });
+    },
+  });
+
+export interface TrackSummary {
+  win_rate_pct: number | null;
+  sample_size: number;
+  avg_return_pct: number | null;
+  median_return_pct: number | null;
+  avg_alpha_pct: number | null;
+  resolved_signals: number;
+  pending_signals: number;
+}
+export interface TrackSignal {
+  signal_id: string;
+  signal_timestamp?: string;
+  symbol: string;
+  signal_type: string;
+  signal_price: number;
+  evaluation_date?: string | null;
+  outcome_price?: number | null;
+  return_pct?: number | null;
+  alpha_pct?: number | null;
+  status: "RESOLVED" | "PENDING" | string;
+  result?: string | null;
+}
+export interface TrackDetail extends TrackSignal {
+  market_regime?: string;
+  strategy_name?: string;
+  engine_version?: string;
+  source_data_snapshot?: unknown;
+  outcomes?: { horizon_days: number; status: string; return_pct?: number | null; alpha_pct?: number | null }[];
+}
+export const useTrackSummary = (horizon: number) =>
+  useQuery({ queryKey: ["track-summary", horizon], queryFn: ({ signal }) => apiFetch<TrackSummary>(`/api/track-record/summary?horizon_days=${horizon}`, { signal }) });
+export const useTrackSignals = (horizon: number, result: string) =>
+  useQuery({
+    queryKey: ["track-signals", horizon, result],
+    queryFn: ({ signal }) => apiFetch<{ signals: TrackSignal[] }>(`/api/track-record/signals?horizon_days=${horizon}&limit=200${result !== "ALL" ? `&result=${result}` : ""}`, { signal }),
+  });
+export const useTrackDetail = (id: string | null) =>
+  useQuery({ queryKey: ["track-detail", id], enabled: !!id, queryFn: ({ signal }) => apiFetch<TrackDetail>(`/api/track-record/signal/${encodeURIComponent(id ?? "")}`, { signal }) });
+
+// ── Backtesting ─────────────────────────────────────────────────────────────
+export interface BacktestStrategy {
+  id: string;
+  name: string;
+  description: string;
+}
+export const useBacktestStrategies = () =>
+  useQuery({
+    queryKey: ["backtest", "strategies"],
+    queryFn: () => apiFetch<{ strategies: BacktestStrategy[] }>("/api/backtest/strategies"),
+    staleTime: Infinity,
+  });
+
+export interface BacktestRequest {
+  symbol: string;
+  period: string;
+  strategy_name: string;
+  initial_capital: number;
+  fee_pct: number;
+  slippage_pct: number;
+  stop_loss_pct: number | null;
+  take_profit_pct: number | null;
+  risk_free_rate_pct: number;
+  execution_mode: "next_open";
+  holding_days: number;
+}
+export interface BacktestTrade {
+  trade_id: number;
+  entry_date: string;
+  entry_price: number;
+  exit_date: string;
+  exit_price: number;
+  holding_days: number;
+  net_return_pct: number;
+  pnl_amount: number;
+  exit_reason: string;
+}
+export interface BacktestSummary {
+  total_return_pct: number;
+  benchmark_return_pct: number;
+  alpha_pct: number;
+  cagr_pct: number | null;
+  win_rate_pct: number;
+  profit_factor: number;
+  max_drawdown_pct: number;
+  total_trades: number;
+  winning_trades: number;
+  losing_trades: number;
+  avg_trade_return_pct: number;
+  best_trade_pct: number;
+  worst_trade_pct: number;
+  sharpe_ratio: number | null;
+  sortino_ratio: number | null;
+}
+export interface BacktestResult {
+  symbol: string;
+  display_name: string;
+  strategy_name: string;
+  period: string;
+  summary: BacktestSummary;
+  trades: BacktestTrade[];
+  equity_curve: { date: string; strategy_equity: number; benchmark_equity: number }[];
+  parameters: Record<string, string | number | boolean | null>;
+  generated_at: string;
+  disclosure: string;
+  limitations: string[];
+}
+export const useRunBacktest = () =>
+  useMutation({
+    mutationFn: (req: BacktestRequest) => apiFetch<BacktestResult>("/api/backtest/run", { method: "POST", body: req }),
+  });

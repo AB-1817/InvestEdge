@@ -23,14 +23,24 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
         working-directory: frontend
+
+      - name: Require API URL
+        run: test -n "$VITE_API_URL" || { echo "Repository variable VITE_API_URL is not set"; exit 1; }
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
 
       - name: Build
         run: npm run build
         working-directory: frontend
         env:
-          VITE_API_BASE: https://investedge-backend.onrender.com
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+
+      - name: SPA fallback for client-side routes
+        run: cp frontend/dist/index.html frontend/dist/404.html
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4

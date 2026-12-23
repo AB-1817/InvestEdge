@@ -390,15 +390,15 @@ def _fetch_single_portfolio_holding(h: Holding) -> dict:
         signal, reason = "hold", "No strong signal"
         if rsi_v:
             if rsi_v > 72:
-                signal, reason = "review", f"RSI overbought at {rsi_v:.0f} — consider taking partial profits"
+                signal, reason = "review", f"RSI at {rsi_v:.0f}, above 72 (overbought reading)"
             elif rsi_v < 30:
-                signal, reason = "accumulate", f"RSI oversold at {rsi_v:.0f} — potential averaging opportunity"
+                signal, reason = "accumulate", f"RSI at {rsi_v:.0f}, below 30 (oversold reading)"
 
         if signal == "hold" and cur_p and e50_v:
             if cur_p < e50_v * 0.93:
-                signal, reason = "review", f"Price {((e50_v - cur_p)/e50_v*100):.1f}% below EMA50 — trend broken"
+                signal, reason = "review", f"Price {((e50_v - cur_p)/e50_v*100):.1f}% below EMA50"
             elif cur_p > e20_v * 1.0 if e20_v else False:
-                signal, reason = "hold", "Price above EMA20 — short-term trend intact"
+                signal, reason = "hold", "Price above EMA20"
 
         sl_price = None
         if cur_p and atr_v:
