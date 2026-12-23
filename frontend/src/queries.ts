@@ -298,7 +298,7 @@ export const useNewsFeed = (filter: { symbol?: string; q?: string }) =>
     queryFn: ({ signal }) => {
       const p = new URLSearchParams();
       if (filter.symbol) p.set("symbol", filter.symbol);
-      else if (filter.q) p.set("q", filter.q);
+      else if (filter.q) p.set("query", filter.q);
       const qs = p.toString();
       return apiFetch<NewsFeed>(`/api/news${qs ? `?${qs}` : ""}`, { signal });
     },

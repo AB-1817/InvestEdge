@@ -61,6 +61,23 @@ def test_matches_whole_words_only():
     assert not news_feeds.matches("Fintech stocks rally", ["tech"])
 
 
+def test_short_capitals_match_case_sensitively():
+    assert news_feeds.matches("IT stocks slide on US tariff fears", ["IT"])
+    assert not news_feeds.matches("Is it time to buy gold?", ["IT"])
+
+
+def test_search_needs_every_distinctive_word():
+    assert news_feeds.matches("HDFC Bank shares slip after Q3 update", ["HDFC", "Bank"], require_all=True)
+    assert not news_feeds.matches("Bank of Baroda raises lending rates", ["HDFC", "Bank"], require_all=True)
+
+
+def test_query_terms_drop_generic_words():
+    assert news._query_terms("HDFC Bank Q3 risks") == ["HDFC", "Bank"]
+    assert news._query_terms("IT sector outlook") == ["IT"]
+    assert news._query_terms("Nifty 50 technicals") == ["Nifty"]
+    assert news._query_terms("what is the latest market news") == []
+
+
 @pytest.fixture
 def feeds(monkeypatch):
     common._CACHE.clear()
@@ -92,6 +109,20 @@ def test_market_feed_is_newest_first(feeds):
 def test_query_filter_returns_only_matches(feeds):
     out = asyncio.run(news.fetch_news_feed("what about TCS results", None, 8))
     assert [a["title"] for a in out] == ["TCS Q3 results date announced"]
+
+
+def test_query_ignores_headlines_sharing_only_a_generic_word(feeds):
+    out = asyncio.run(news.fetch_news_feed("TCS results risks", None, 8))
+    assert [a["title"] for a in out] == ["TCS Q3 results date announced"]
+    assert asyncio.run(news.fetch_news_feed("Infosys results", None, 8)) == []
+
+
+def test_api_reads_the_query_parameter(feeds):
+    from fastapi.testclient import TestClient
+
+    from main import app
+    r = TestClient(app).get("/api/news", params={"query": "TCS"})  # a public route
+    assert [a["title"] for a in r.json()["articles"]] == ["TCS Q3 results date announced"]
 
 
 def test_unmatched_query_is_empty_not_unrelated(feeds):

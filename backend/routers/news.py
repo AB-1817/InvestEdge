@@ -19,16 +19,37 @@ router = APIRouter()
 
 # ─── 8. Live News Feed & AI Intelligence Stream ──────────────────────────────
 
-STOP_WORDS = {"what", "with", "from", "that", "this", "about", "news", "latest", "today", "market", "markets",
-              "stock", "stocks", "share", "shares", "india", "indian", "will", "have", "been", "were", "they"}
+# Words that describe what someone wants to know, not who or what it is about. Dropped from searches.
+STOP_WORDS = {
+    "a", "an", "the", "and", "or", "of", "on", "in", "for", "to", "is", "are", "was", "how", "why", "what", "when",
+    "with", "from", "that", "this", "about", "does", "doing", "should", "will", "have", "been", "were", "they", "me",
+    "news", "latest", "today", "recent", "market", "markets", "stock", "stocks", "share", "shares", "india", "indian",
+    "risk", "risks", "outlook", "sector", "sectors", "result", "results", "earnings", "quarter", "quarterly",
+    "technical", "technicals", "analysis", "update", "updates", "view", "views", "performance", "price", "prices",
+    "target", "targets", "forecast", "prediction", "trend", "trends", "impact", "sentiment", "company", "companies",
+    "buy", "sell", "hold", "guidance", "q1", "q2", "q3", "q4", "h1", "h2", "fy", "ltd", "limited",
+}
+_PERIOD = re.compile(r"^(q[1-4]|h[12]|fy\d{0,4}|\d+)$", re.I)
 
 
-def _query_terms(query: str, symbol: Optional[str]) -> List[str]:
-    if symbol:
-        rec = master._by_symbol.get(symbol) or {}
-        name = re.sub(r"\b(limited|ltd\.?)$", "", (rec.get("name") or "").strip(), flags=re.I).strip()
-        return [t for t in (symbol, name) if t]
-    return [w for w in re.findall(r"[A-Za-z][A-Za-z&.-]{2,}", query) if w.lower() not in STOP_WORDS]
+def _company_terms(symbol: str) -> List[str]:
+    rec = master._by_symbol.get(symbol) or {}
+    name = re.sub(r"\b(limited|ltd\.?)$", "", (rec.get("name") or "").strip(), flags=re.I).strip()
+    return [t for t in (symbol, name) if t]
+
+
+def _query_terms(query: str) -> List[str]:
+    """Distinctive words of a search; a headline must contain all of them. Two-letter words count only in
+    capitals (IT, AI), so ordinary words like "it" or "on" never become filters."""
+    out = []
+    for w in re.findall(r"[A-Za-z][A-Za-z0-9&.-]*|\d+", query):
+        w = w.strip(".-")
+        if not w or w.lower() in STOP_WORDS or _PERIOD.match(w):
+            continue
+        if len(w) < 3 and not w.isupper():
+            continue
+        out.append(w)
+    return out
 
 
 async def _publisher_headlines() -> List[dict]:
@@ -52,22 +73,31 @@ async def fetch_news_feed(query: str = "", symbol: Optional[str] = None, max_art
         return cached[:max_articles]
 
     headlines = await _publisher_headlines()
-    terms = _query_terms(query, symbol)
-    if not (symbol or query) or not terms:
+    if symbol:
+        terms, require_all = _company_terms(symbol), False
+    else:
+        terms, require_all = _query_terms(query), True
+    if not terms:  # market-wide, or a search with nothing specific in it
         articles = list(headlines)
     else:
-        articles = [a for a in headlines if news_feeds.matches(a["title"], terms)]
+        articles = [a for a in headlines if news_feeds.matches(a["title"], terms, require_all)]
 
     tickers: List[str] = []
+    compact = re.sub(r"[^A-Z]", "", query.upper())
     if symbol:
         tickers = [nse(symbol)]
     elif query:
-        tickers = [nse(s) for s in ["RELIANCE", "TCS", "HDFCBANK", "INFY", "SBIN"] if s in query.upper()]
+        tickers = [nse(s) for s in ["RELIANCE", "TCS", "HDFCBANK", "INFY", "SBIN", "ICICIBANK"] if s in compact]
     elif not articles:
         tickers = ["^NSEI", "HDFCBANK.NS", "RELIANCE.NS", "TCS.NS"]
     if tickers:
         yahoo = await asyncio.gather(*[asyncio.to_thread(_fetch_single_news, t, 6) for t in tickers])
-        articles = news_feeds.merge(articles + [a for sub in yahoo for a in sub])
+        extra = [a for sub in yahoo for a in sub]
+        if symbol or query:
+            # Yahoo's per-ticker lists carry loosely related stories; keep only those naming the company.
+            names = [n for t in tickers for n in _company_terms(t.replace(".NS", ""))]
+            extra = [a for a in extra if news_feeds.matches(a["title"], names)]
+        articles = news_feeds.merge(articles + extra)
 
     if articles:
         set_cached(cache_key, articles, ttl_seconds=300)
@@ -149,7 +179,7 @@ async def synthesize_news(req: SynthesisReq):
     articles = await fetch_news_feed(req.query, req.symbol, 6)
     titles = [a["title"] for a in articles]
     if not titles:
-        raise HTTPException(503, detail=unavailable(news_feeds.SOURCE, "no headlines retrieved"))
+        raise HTTPException(503, detail=unavailable(news_feeds.SOURCE, "no recent headlines match this question"))
 
     prompt = (
         f"Summarize the latest news for: '{req.query or req.symbol or 'Indian Equity Markets'}'.\n"

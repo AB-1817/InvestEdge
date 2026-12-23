@@ -106,9 +106,17 @@ def merge(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return unique
 
 
-def matches(title: str, terms: List[str]) -> bool:
-    low = title.lower()
-    return any(re.search(r"\b" + re.escape(t.lower()) + r"\b", low) for t in terms if t)
+def _has(title: str, term: str) -> bool:
+    # Short all-caps terms (IT, AI, PSU, TCS) match case-sensitively, so "IT" doesn't match the word "it".
+    if len(term) <= 3 and term.isupper():
+        return re.search(r"\b" + re.escape(term) + r"\b", title) is not None
+    return re.search(r"\b" + re.escape(term.lower()) + r"\b", title.lower()) is not None
+
+
+def matches(title: str, terms: List[str], require_all: bool = False) -> bool:
+    """Whole-word match. require_all: every term must appear (a search); otherwise any (a company's names)."""
+    found = [_has(title, t) for t in terms if t]
+    return bool(found) and (all(found) if require_all else any(found))
 
 
 async def load_headlines() -> Dict[str, Any]:
