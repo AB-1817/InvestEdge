@@ -74,7 +74,7 @@ class AgentTool:
 # ─── 1. Technical Chart Tool Wrapper ──────────────────────────────────────────
 
 async def _tool_detect_chart_patterns(symbol: str, period: str = "6mo") -> Dict[str, Any]:
-    from main import detect_patterns, PatternReq
+    from routers.analysis import detect_patterns, PatternReq
     req = PatternReq(symbol=symbol, period=period)
     res = await detect_patterns(req)
     # Return concise technical digest to preserve agent token budget
@@ -92,7 +92,7 @@ async def _tool_detect_chart_patterns(symbol: str, period: str = "6mo") -> Dict[
 # ─── 2. Fundamental Analysis Tool Wrapper ─────────────────────────────────────
 
 async def _tool_fundamental_analysis(symbol: str) -> Dict[str, Any]:
-    from main import fundamental_analysis, OppReq
+    from routers.analysis import fundamental_analysis, OppReq
     req = OppReq(symbol=symbol)
     res = await fundamental_analysis(req)
     return {
@@ -110,7 +110,7 @@ async def _tool_fundamental_analysis(symbol: str) -> Dict[str, Any]:
 # ─── 3. Market Regime Tool Wrapper ────────────────────────────────────────────
 
 async def _tool_market_regime() -> Dict[str, Any]:
-    from main import market_regime
+    from routers.market import market_regime
     res = await market_regime()
     return {
         "regime": res.get("regime"),
@@ -148,7 +148,7 @@ async def _tool_news_rag_search(query: str, symbol: Optional[str] = None, k: int
 # ─── 5. Portfolio Analyzer Tool Wrapper ───────────────────────────────────────
 
 async def _tool_analyze_portfolio(holdings: List[Dict[str, Any]]) -> Dict[str, Any]:
-    from main import analyze_portfolio, PortfolioReq, Holding
+    from routers.analysis import analyze_portfolio, PortfolioReq, Holding
     parsed_holdings = [
         Holding(
             symbol=h.get("symbol", ""),
@@ -169,7 +169,7 @@ async def _tool_analyze_portfolio(holdings: List[Dict[str, Any]]) -> Dict[str, A
 
 async def _tool_risk_assessment(holdings: List[Dict[str, Any]]) -> Dict[str, Any]:
     from orchestrator import get_contextual_advice
-    from main import Holding
+    from routers.analysis import Holding
     parsed = [
         Holding(
             symbol=h.get("symbol", ""),

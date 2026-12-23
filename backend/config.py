@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5, alias="TRUSTED_PROXY_HOPS")
     max_body_bytes: int = Field(default=1_048_576, alias="MAX_BODY_BYTES")
 
+    log_format: str = Field(default="json", pattern="^(json|text)$", alias="LOG_FORMAT")
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+
     # RAG embeddings: local ONNX model; the vector store is fixed at 384 dimensions.
     embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", alias="EMBEDDING_MODEL")
     embedding_cache_dir: Optional[str] = Field(default=None, alias="EMBEDDING_CACHE_DIR")

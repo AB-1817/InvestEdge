@@ -130,7 +130,7 @@ async def _run_tool(name: str, raw_args: str) -> Dict[str, Any]:
     except ValueError:
         return {"error": "Tool arguments were not valid JSON."}
 
-    import main  # late import: main imports this module
+    from routers import analysis as main  # late import: keeps module load order simple
 
     try:
         if name == "analyze_chart_patterns":

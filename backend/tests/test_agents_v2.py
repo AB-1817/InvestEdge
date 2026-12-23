@@ -42,7 +42,7 @@ def test_tool_wrappers_registered_and_schemas():
 async def test_tool_execution_wrapper():
     """Verifies that tool execute() handles async execution gracefully."""
     tool = ALL_TOOLS["get_market_regime"]
-    with patch("main.market_regime", new_callable=AsyncMock) as mock_regime:
+    with patch("routers.market.market_regime", new_callable=AsyncMock) as mock_regime:
         mock_regime.return_value = {
             "regime": "Bull Run",
             "description": "Strong uptrend",

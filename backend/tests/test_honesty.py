@@ -1,34 +1,36 @@
 import asyncio
 
+import common
 import main
+from routers import market, news
 
 
 def test_cache_has_no_seeded_data():
-    assert main._CACHE == {} or all("expires_at" in v for v in main._CACHE.values())
-    assert "trending_signals" not in main._CACHE
-    assert "intelligence_stream" not in main._CACHE
+    assert common._CACHE == {} or all("expires_at" in v for v in common._CACHE.values())
+    assert "trending_signals" not in common._CACHE
+    assert "intelligence_stream" not in common._CACHE
 
 
 def test_indices_unavailable_without_fallback(monkeypatch):
-    main._CACHE.clear()
-    monkeypatch.setattr(main, "_fetch_single_index", lambda sym: None)
-    data = asyncio.run(main.get_indices_live())
+    common._CACHE.clear()
+    monkeypatch.setattr(market, "_fetch_single_index", lambda sym: None)
+    data = asyncio.run(market.get_indices_live())
     assert set(data) == {"nifty", "sensex", "banknifty"}
     for v in data.values():
         assert v["status"] == "unavailable"
         assert v["source"] and v["as_of"]
         assert "price" not in v
-    assert main.get_cached("market_indices") is None
+    assert common.get_cached("market_indices") is None
 
 
 def test_news_feed_has_no_canned_fallback(monkeypatch):
-    main._CACHE.clear()
-    monkeypatch.setattr(main, "_fetch_single_news", lambda sym, n=6: [])
-    assert asyncio.run(main.fetch_news_feed("", None, 8)) == []
+    common._CACHE.clear()
+    monkeypatch.setattr(news, "_fetch_single_news", lambda sym, n=6: [])
+    assert asyncio.run(news.fetch_news_feed("", None, 8)) == []
 
 
 def test_unavailable_shape():
-    out = main.unavailable("X", "why")
+    out = common.unavailable("X", "why")
     assert out["status"] == "unavailable" and out["source"] == "X" and out["as_of"]
 
 

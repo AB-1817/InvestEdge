@@ -283,7 +283,7 @@ def test_unknown_symbol_is_404():
 
 
 def test_indices_unavailable_without_provider_data():
-    from main import _CACHE
+    from common import _CACHE
     _CACHE.clear()
     set_market_data(_dead_service())
     d = client.get("/api/market/indices").json()
@@ -291,7 +291,7 @@ def test_indices_unavailable_without_provider_data():
 
 
 def test_indices_carry_provider_source():
-    from main import _CACHE
+    from common import _CACHE
     _CACHE.clear()
     d = client.get("/api/market/indices").json()
     assert d["nifty"]["source"] == "test-fixture" and d["nifty"]["as_of"]
@@ -311,13 +311,14 @@ def test_event_study_refuses_to_invent_earnings_dates():
 
 
 def test_earnings_predictor_runs_end_to_end(monkeypatch):
-    import main
+    import common
+    from routers import market
 
     async def no_llm(*a, **k):
         return ""
 
-    monkeypatch.setattr(main, "_groq_chat", no_llm)
-    monkeypatch.setattr(main, "_fetch_single_news", lambda sym, n=6: [])
+    monkeypatch.setattr(common, "_groq_chat", no_llm)
+    monkeypatch.setattr(market, "_fetch_single_news", lambda sym, n=6: [])
     r = client.get("/api/earnings/predict/TCS")
     assert r.status_code == 200, r.text
     body = r.json()
@@ -332,11 +333,12 @@ def test_earnings_predictor_runs_end_to_end(monkeypatch):
     ("get", "/api/earnings/event-study/TCS", None),
 ])
 def test_data_backed_routes_smoke(monkeypatch, method, path, body):
-    import main
+    import common
+    from routers import market
 
     async def no_llm(*a, **k):
         return ""
 
-    monkeypatch.setattr(main, "_groq_chat", no_llm)
+    monkeypatch.setattr(common, "_groq_chat", no_llm)
     r = client.get(path) if method == "get" else client.post(path, json=body)
     assert r.status_code == 200, f"{path}: {r.status_code} {r.text[:300]}"

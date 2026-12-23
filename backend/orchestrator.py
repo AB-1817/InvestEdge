@@ -117,7 +117,8 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     3. News RAG Agent (company-specific headlines)
     4. Synthesizes cross-referenced advice attributed to each agent.
     """
-    from main import market_regime, _fetch_news_titles, _groq_chat
+    from common import _fetch_news_titles, _groq_chat
+    from routers.market import market_regime
 
     # 1. Fetch Market Regime concurrently with news & holding fundamentals
     regime_task = asyncio.create_task(market_regime())
@@ -359,11 +360,9 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     Computes deterministic consensus & confidence in Python,
     then uses Groq purely to explain and narrate the cross-referenced rationale.
     """
-    from main import (
-        detect_patterns, PatternReq,
-        fundamental_analysis, OppReq,
-        market_regime, _fetch_news_titles, _groq_chat
-    )
+    from common import _fetch_news_titles, _groq_chat
+    from routers.analysis import OppReq, PatternReq, detect_patterns, fundamental_analysis
+    from routers.market import market_regime
 
     clean_sym = symbol.upper().replace(".NS", "").replace(".BO", "").strip()
     ticker = nse(clean_sym)

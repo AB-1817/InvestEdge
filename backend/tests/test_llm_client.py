@@ -85,11 +85,11 @@ async def test_parses_tool_calls_and_flags_bad_arguments(monkeypatch, keys):
 
 @pytest.mark.asyncio
 async def test_main_text_helper_returns_empty_and_logs_when_llm_down(monkeypatch, caplog):
-    import main
+    import common
     async def boom(*a, **k):
         raise llm_client.LLMUpstreamError("down")
     monkeypatch.setattr(llm_client, "complete", boom)
-    assert await main._groq_chat("p") == ""
+    assert await common._groq_chat("p") == ""
     assert "LLM text generation failed" in caplog.text
 
 

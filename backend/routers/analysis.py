@@ -1,0 +1,489 @@
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import List, Literal
+
+import numpy as np
+import pandas as pd
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from common import (_ohlcv, flatten_cols, nse, sf)
+from data import get_market_data
+from ledger_service import record_investedge_signal
+from indicators import _atr, _bbands, _ema, _macd, _rsi
+from symbols import Symbol, validate_symbol
+
+logger = logging.getLogger("investedge")
+router = APIRouter()
+
+# ─── 1. Chart Pattern Detection (Module 2) ────────────────────────────────────
+
+class PatternReq(BaseModel):
+    symbol: Symbol
+    period: Literal["3mo", "6mo", "1y"] = "6mo"
+
+@router.post("/api/patterns")
+async def detect_patterns(req: PatternReq):
+    ticker = nse(req.symbol)
+    try:
+        df = _ohlcv(ticker, req.period)
+        data_src, data_as_of = df.attrs["source"], df.attrs["as_of"]
+        close = df["close"]
+        high  = df["high"]
+        low   = df["low"]
+        vol   = df["volume"]
+
+        df["ema20"]  = _ema(close, 20)
+        df["ema50"]  = _ema(close, 50)
+        df["ema200"] = _ema(close, 200)
+        df["rsi"]    = _rsi(close, 14)
+        df["macd"], df["macd_sig"], df["macd_hist"] = _macd(close)
+        df["bb_upper"], df["bb_mid"], df["bb_lower"] = _bbands(close)
+        df["atr"]    = _atr(high, low, close)
+        df["vol_avg"] = vol.rolling(20).mean()
+
+        signals = []
+        n = len(df) - 1
+
+        price_now = float(close.iloc[n])
+        ema20     = float(df["ema20"].iloc[n])  if not np.isnan(df["ema20"].iloc[n]) else None
+        ema50     = float(df["ema50"].iloc[n])  if not np.isnan(df["ema50"].iloc[n]) else None
+        ema200    = float(df["ema200"].iloc[n]) if not np.isnan(df["ema200"].iloc[n]) else None
+        rsi       = float(df["rsi"].iloc[n])    if not np.isnan(df["rsi"].iloc[n]) else None
+        macd_h    = float(df["macd_hist"].iloc[n]) if not np.isnan(df["macd_hist"].iloc[n]) else None
+        macd_hp   = float(df["macd_hist"].iloc[n-1]) if n > 0 and not np.isnan(df["macd_hist"].iloc[n-1]) else None
+        bb_up     = float(df["bb_upper"].iloc[n]) if not np.isnan(df["bb_upper"].iloc[n]) else None
+        bb_low    = float(df["bb_lower"].iloc[n]) if not np.isnan(df["bb_lower"].iloc[n]) else None
+        atr       = float(df["atr"].iloc[n])    if not np.isnan(df["atr"].iloc[n]) else None
+        cur_vol   = float(vol.iloc[n])
+        avg_vol   = float(df["vol_avg"].iloc[n]) if not np.isnan(df["vol_avg"].iloc[n]) else None
+
+        if ema20 and ema50 and ema200:
+            if price_now > ema20 > ema50 > ema200:
+                signals.append({
+                    "type": "EMA Bullish Alignment",
+                    "bias": "bullish",
+                    "strength": "strong",
+                    "desc": f"Price > EMA20 ({ema20:.1f}) > EMA50 ({ema50:.1f}) > EMA200 ({ema200:.1f}) - powerful uptrend."
+                })
+            elif price_now < ema20 < ema50:
+                signals.append({
+                    "type": "EMA Bearish Alignment",
+                    "bias": "bearish",
+                    "strength": "strong",
+                    "desc": f"Price < EMA20 ({ema20:.1f}) < EMA50 ({ema50:.1f}) - downtrend active."
+                })
+
+        if rsi is not None:
+            if rsi < 30:
+                signals.append({
+                    "type": "RSI Oversold",
+                    "bias": "bullish",
+                    "strength": "strong" if rsi < 25 else "medium",
+                    "desc": f"RSI at {rsi:.1f} (below 30 threshold) - mean reversion bounce likely."
+                })
+            elif rsi > 70:
+                signals.append({
+                    "type": "RSI Overbought",
+                    "bias": "bearish",
+                    "strength": "strong" if rsi > 75 else "medium",
+                    "desc": f"RSI at {rsi:.1f} (above 70 threshold) - pullback risk elevated."
+                })
+            elif 45 <= rsi <= 55:
+                signals.append({
+                    "type": "RSI Neutral",
+                    "bias": "neutral",
+                    "strength": "weak",
+                    "desc": f"RSI at {rsi:.1f} in equilibrium zone."
+                })
+
+        if macd_h is not None and macd_hp is not None:
+            if macd_hp < 0 and macd_h > 0:
+                signals.append({
+                    "type": "MACD Bullish Crossover",
+                    "bias": "bullish",
+                    "strength": "strong",
+                    "desc": "MACD line crossed above signal line - momentum shifting upward."
+                })
+            elif macd_hp > 0 and macd_h < 0:
+                signals.append({
+                    "type": "MACD Bearish Crossover",
+                    "bias": "bearish",
+                    "strength": "strong",
+                    "desc": "MACD line crossed below signal line - downward momentum building."
+                })
+
+        if bb_low and price_now <= bb_low * 1.01:
+            signals.append({
+                "type": "Bollinger Lower Band Touch",
+                "bias": "bullish",
+                "strength": "medium",
+                "desc": f"Price at lower Bollinger Band ({bb_low:.1f}) - potential support zone."
+            })
+        elif bb_up and price_now >= bb_up * 0.99:
+            signals.append({
+                "type": "Bollinger Upper Band Touch",
+                "bias": "bearish",
+                "strength": "medium",
+                "desc": f"Price at upper Bollinger Band ({bb_up:.1f}) - testing resistance."
+            })
+
+        if avg_vol and avg_vol > 0 and cur_vol > 2 * avg_vol:
+            signals.append({
+                "type": "Volume Surge",
+                "bias": "bullish" if close.iloc[n] > close.iloc[n-1] else "bearish",
+                "strength": "medium",
+                "desc": f"Volume {cur_vol/avg_vol:.1f}x higher than 20-day average."
+            })
+
+        recent_low  = float(low.tail(60).min())
+        recent_high = float(high.tail(60).max())
+        supp = [round(recent_low, 2)]
+        res  = [round(recent_high, 2)]
+        if ema50:
+            (supp if ema50 < price_now else res).append(round(ema50, 2))
+        if ema200:
+            (supp if ema200 < price_now else res).append(round(ema200, 2))
+
+        bull_count = sum(1 for s in signals if s["bias"] == "bullish")
+        bear_count = sum(1 for s in signals if s["bias"] == "bearish")
+        bias = "bullish" if bull_count > bear_count else ("bearish" if bear_count > bull_count else "neutral")
+
+        backtest_str = None
+        try:
+            from backtesting.engine import get_historical_signal_evidence
+            backtest_str = get_historical_signal_evidence(df, signals)
+        except Exception:
+            pass
+
+        if not backtest_str:
+            oversold_days = df[df["rsi"] < 32].index
+            if len(oversold_days) > 2:
+                wins = 0
+                total_ev = 0
+                for d in oversold_days[:-1]:
+                    pos = df.index.get_loc(d)
+                    if pos + 15 < len(df):
+                        entry_p = df["close"].iloc[pos]
+                        exit_p  = df["close"].iloc[pos + 15]
+                        if exit_p > entry_p:
+                            wins += 1
+                        total_ev += 1
+                if total_ev > 0:
+                    wr = int((wins / total_ev) * 100)
+                    backtest_str = f"RSI Oversold strategy across past 6 months: {wins}/{total_ev} trades profitable (+15 days). Win rate: {wr}%."
+
+        if price_now and bias in ["bullish", "bearish"]:
+            try:
+                await record_investedge_signal(
+                    symbol=req.symbol.upper().replace(".NS", "").replace(".BO", ""),
+                    signal_type=signals[0]["type"] if signals else "Technical Setup",
+                    strategy_name="Chart Pattern Detector",
+                    signal_direction=bias,
+                    signal_price=price_now,
+                    snapshot={"rsi": sf(rsi), "ema50": sf(ema50), "bias": bias, "signals_count": len(signals)},
+                )
+            except Exception as e:
+                logger.warning("Ledger write failed for pattern signal: %s", e)
+
+        chart_data = []
+        for idx in df.tail(60).index:
+            chart_data.append({
+                "date": idx.strftime("%d %b"),
+                "price": sf(df.loc[idx, "close"]),
+                "ema20": sf(df.loc[idx, "ema20"]),
+                "ema50": sf(df.loc[idx, "ema50"]),
+                "rsi":   sf(df.loc[idx, "rsi"]),
+                "volume": int(df.loc[idx, "volume"]) if not np.isnan(df.loc[idx, "volume"]) else 0,
+            })
+
+        return {
+            "symbol": ticker,
+            "period": req.period,
+            "bias": bias,
+            "price": {
+                "current": sf(price_now),
+                "rsi": sf(rsi),
+                "ema20": sf(ema20),
+                "ema50": sf(ema50),
+                "ema200": sf(ema200),
+                "atr": sf(atr),
+            },
+            "support": sorted(set(supp)),
+            "resistance": sorted(set(res)),
+            "signals": signals,
+            "backtest": backtest_str,
+            "chart": chart_data,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "source": data_src,
+            "as_of": data_as_of,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(500, f"Error analyzing {ticker}: {str(e)}")
+
+# ─── 2. Fundamental Opportunity Scanner (Module 3) ───────────────────────────
+
+class OppReq(BaseModel):
+    symbol: Symbol
+
+@router.post("/api/opportunity")
+async def fundamental_analysis(req: OppReq):
+    ticker = nse(req.symbol)
+    try:
+        fres = get_market_data().fundamentals(ticker)
+        info = fres.info
+
+        cur_p        = sf(info.get("currentPrice") or info.get("regularMarketPrice"))
+        target_mean  = sf(info.get("targetMeanPrice"))
+        target_high  = sf(info.get("targetHighPrice"))
+        target_low   = sf(info.get("targetLowPrice"))
+        rec          = info.get("recommendationKey", "none")
+        num_analysts = info.get("numberOfAnalystOpinions", 0)
+
+        upside_pct = None
+        if cur_p and target_mean and cur_p > 0:
+            upside_pct = round(((target_mean - cur_p) / cur_p) * 100, 2)
+
+        pe   = sf(info.get("trailingPE"))
+        fpe  = sf(info.get("forwardPE"))
+        roe  = sf((info.get("returnOnEquity") or 0) * 100)
+        rev_g = sf((info.get("revenueGrowth") or 0) * 100)
+        de   = sf(info.get("debtToEquity"))
+        div_y = sf((info.get("dividendYield") or 0) * 100)
+        mcap = info.get("marketCap")
+        mcap_cr = f"₹{mcap / 1e7:,.0f} Cr" if mcap else "N/A"
+
+        signals = []
+        if upside_pct is not None:
+            if upside_pct > 20:
+                signals.append({
+                    "category": "Analyst Target",
+                    "sentiment": "positive",
+                    "headline": f"Significant Upside Potential: +{upside_pct:.1f}%",
+                    "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts} analysts tracking)."
+                })
+            elif upside_pct < -10:
+                signals.append({
+                    "category": "Analyst Target",
+                    "sentiment": "caution",
+                    "headline": f"Price Ahead of Target: {upside_pct:.1f}%",
+                    "detail": f"Trading above mean target ₹{target_mean:.1f}."
+                })
+
+        if rec in ("buy", "strong_buy"):
+            signals.append({
+                "category": "Wall Street Consensus",
+                "sentiment": "positive",
+                "headline": f"Strong Analyst Consensus: '{rec.upper()}'",
+                "detail": f"Majority of {num_analysts} covering analysts rate this stock as a Buy/Strong Buy."
+            })
+
+        if roe and roe > 18:
+            signals.append({
+                "category": "Quality Metric",
+                "sentiment": "positive",
+                "headline": f"Exceptional Capital Efficiency (ROE: {roe:.1f}%)",
+                "detail": "Return on Equity exceeds 18%, indicating strong competitive moat and shareholder value creation."
+            })
+
+        if rev_g and rev_g > 15:
+            signals.append({
+                "category": "Growth Momentum",
+                "sentiment": "positive",
+                "headline": f"Accelerating Top-Line Growth (+{rev_g:.1f}% YoY)",
+                "detail": "Revenue is expanding at an above-average pace for its sector."
+            })
+
+        if pe and pe > 65:
+            signals.append({
+                "category": "Valuation Watch",
+                "sentiment": "caution",
+                "headline": f"Premium Valuation: P/E {pe:.1f}x",
+                "detail": "Stock trades at an elevated earnings multiple; execution risk is high."
+            })
+        elif pe and pe < 15 and pe > 0:
+            signals.append({
+                "category": "Value Opportunity",
+                "sentiment": "positive",
+                "headline": f"Attractive Valuation: P/E {pe:.1f}x",
+                "detail": "Trading at a low trailing earnings multiple compared to historical peers."
+            })
+
+        if de and de > 150:
+            signals.append({
+                "category": "Leverage Risk",
+                "sentiment": "caution",
+                "headline": f"High Debt-to-Equity: {de:.0f}%",
+                "detail": "Elevated financial leverage could compress margins in a rising rate environment."
+            })
+
+        return {
+            "symbol": ticker,
+            "display": req.symbol.upper(),
+            "name": info.get("shortName") or info.get("longName") or ticker,
+            "sector": info.get("sector", "N/A"),
+            "industry": info.get("industry", "N/A"),
+            "current_price": cur_p,
+            "market_cap": mcap_cr,
+            "analyst": {
+                "recommendation": rec,
+                "target_mean": target_mean,
+                "target_high": target_high,
+                "target_low": target_low,
+                "upside_pct": upside_pct,
+                "num_analysts": num_analysts,
+            },
+            "fundamentals": {
+                "pe": pe,
+                "forward_pe": fpe,
+                "roe": f"{roe:.1f}%" if roe else "N/A",
+                "revenue_growth": f"{rev_g:+.1f}%" if rev_g else "N/A",
+                "debt_equity": f"{de:.1f}" if de else "N/A",
+                "dividend_yield": f"{div_y:.2f}%" if div_y else "N/A",
+            },
+            "signals": signals,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(500, f"Error fetching fundamentals for {ticker}: {str(e)}")
+
+# ─── 3. Portfolio Multi-Holding Analyzer (Module 4) ───────────────────────────
+
+class Holding(BaseModel):
+    symbol: Symbol
+    qty: int = Field(gt=0, le=10_000_000)
+    avg_cost: float = Field(gt=0, le=10_000_000)
+
+class PortfolioReq(BaseModel):
+    holdings: List[Holding] = Field(min_length=1, max_length=50)
+
+def _fetch_single_portfolio_holding(h: Holding) -> dict:
+    ticker = nse(h.symbol)
+    try:
+        try:
+            raw = _ohlcv(ticker, "3mo")
+        except HTTPException:
+            raw = pd.DataFrame()
+        if raw.empty:
+            return {
+                "symbol": h.symbol, "qty": h.qty, "avg_cost": h.avg_cost,
+                "current_price": None, "invested": h.qty * h.avg_cost,
+                "current_value": None, "pnl": None, "pnl_pct": None,
+                "signal": "hold", "signal_reason": "No price data",
+            }
+
+        df = flatten_cols(raw)
+        close = df["close"]
+        high  = df["high"]
+        low   = df["low"]
+
+        cur_p = sf(close.iloc[-1])
+        rsi_v = sf(_rsi(close, 14).iloc[-1])
+        e20_v = sf(_ema(close, 20).iloc[-1])
+        e50_v = sf(_ema(close, 50).iloc[-1])
+        atr_v = sf(_atr(high, low, close).iloc[-1])
+
+        invested = round(h.qty * h.avg_cost, 2)
+        current  = round(h.qty * cur_p, 2) if cur_p else None
+        pnl      = round(current - invested, 2) if current else None
+        pnl_pct  = round((pnl / invested * 100) if invested else 0, 2)
+
+        signal, reason = "hold", "No strong signal"
+        if rsi_v:
+            if rsi_v > 72:
+                signal, reason = "review", f"RSI overbought at {rsi_v:.0f} — consider taking partial profits"
+            elif rsi_v < 30:
+                signal, reason = "accumulate", f"RSI oversold at {rsi_v:.0f} — potential averaging opportunity"
+
+        if signal == "hold" and cur_p and e50_v:
+            if cur_p < e50_v * 0.93:
+                signal, reason = "review", f"Price {((e50_v - cur_p)/e50_v*100):.1f}% below EMA50 — trend broken"
+            elif cur_p > e20_v * 1.0 if e20_v else False:
+                signal, reason = "hold", "Price above EMA20 — short-term trend intact"
+
+        sl_price = None
+        if cur_p and atr_v:
+            sl_price = round(cur_p - (2 * atr_v), 2)
+
+        return {
+            "symbol": ticker.replace(".NS", "").replace(".BO", ""),
+            "qty": h.qty,
+            "avg_cost": h.avg_cost,
+            "current_price": cur_p,
+            "invested": invested,
+            "current_value": current,
+            "pnl": pnl,
+            "pnl_pct": pnl_pct,
+            "rsi": rsi_v,
+            "ema20": e20_v,
+            "ema50": e50_v,
+            "atr": atr_v,
+            "suggested_sl": sl_price,
+            "signal": signal,
+            "signal_reason": reason,
+            "weight_pct": None,
+        }
+    except Exception as e:
+        return {"symbol": h.symbol, "error": str(e)}
+
+@router.post("/api/portfolio")
+async def analyze_portfolio(req: PortfolioReq):
+    sem = asyncio.Semaphore(5)
+
+    async def _fetch_with_sem(h: Holding):
+        async with sem:
+            return await asyncio.to_thread(_fetch_single_portfolio_holding, h)
+
+    results = await asyncio.gather(*[_fetch_with_sem(h) for h in req.holdings])
+
+    t_invested = sum(r["invested"] for r in results if r.get("invested"))
+    t_current  = sum(r["current_value"] for r in results if r.get("current_value"))
+    t_pnl      = round(t_current - t_invested, 2)
+    t_pnl_pct  = round((t_pnl / t_invested * 100) if t_invested else 0, 2)
+
+    for r in results:
+        if r.get("current_value") and t_current:
+            r["weight_pct"] = round((r["current_value"] / t_current) * 100, 1)
+
+    return {
+        "holdings": results,
+        "summary": {
+            "total_invested": t_invested,
+            "total_current": t_current,
+            "total_pnl": t_pnl,
+            "total_pnl_pct": t_pnl_pct,
+            "count": len(results),
+        },
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+
+
+from orchestrator import get_contextual_advice, get_stock_explanation  # noqa: E402
+
+# ─── 4. Innovation 1: Portfolio Doctor (Health Score + AI Advisor) ────────────
+
+@router.post("/api/portfolio/doctor")
+async def portfolio_doctor(req: PortfolioReq):
+    try:
+        data = await get_contextual_advice(req.holdings)
+        return data
+    except Exception as e:
+        raise HTTPException(500, f"Portfolio Doctor error: {str(e)}")
+
+@router.get("/api/orchestrate/explain/{symbol}")
+async def orchestrate_explain(symbol: str):
+    try:
+        data = await get_stock_explanation(validate_symbol(symbol))
+        return data
+    except Exception as e:
+        raise HTTPException(500, f"Multi-Agent Orchestration error for {symbol}: {str(e)}")
+
