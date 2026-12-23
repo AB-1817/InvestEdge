@@ -15,7 +15,7 @@
 .mValue { font-family: var(--font-mono); font-size: 22px; font-weight: 500; color: var(--ink); }
 .panel { background: var(--bg-card); border-radius: var(--r-xl); border: 1px solid var(--hairline); padding: 28px; margin-bottom: 32px; }
 .panelHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-.dark { background: var(--dark); border-radius: var(--r-lg); padding: 20px 22px; color: #d5d8dc; margin-bottom: 16px; }
+.dark { background: var(--dark); border-radius: var(--r-lg); padding: 20px 22px; color: var(--on-dark-body); margin-bottom: 16px; }
 .agents { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .agent { background: var(--surface-soft); border-radius: var(--r-lg); padding: 18px; }
 .badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--r-pill); background: var(--primary-soft); color: var(--primary); }

@@ -52,7 +52,7 @@ function Explain({ symbol }: { symbol: string }) {
         <QueryBoundary query={q} what="cross-agent analysis" loadingLabel={`Synthesizing agent readings for ${symbol}`}>
           {(x) => (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <div className={s.dark}>
+              <div className={`${s.dark} band`}>
                 <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
                   <span><small style={{ color: "var(--muted)" }}>Indicator reading </small><b style={{ background: x.signal_color || "var(--primary)", padding: "3px 12px", borderRadius: 6 }}>{x.net_signal}</b></span>
                   {x.agreement && <span style={{ fontSize: 12 }}>{x.agreement.agents_agreeing}/{x.agreement.of} agents agree · score {x.agreement.total_weighted_score > 0 ? "+" : ""}{x.agreement.total_weighted_score}</span>}
@@ -104,7 +104,7 @@ function Result({ d }: { d: Opportunity }) {
   return (
     <>
       <div className={s.top}>
-        <section className={s.hero} aria-label="Company">
+        <section className={`${s.hero} band`} aria-label="Company">
           <div className={s.sym}>{d.display}</div>
           <div style={{ fontSize: 13, opacity: 0.85 }}>{d.name || `${d.display}.NS`}</div>
           {d.sector && <div style={{ fontSize: 12, opacity: 0.75, marginTop: 4 }}>{d.sector} · {d.industry}</div>}

@@ -35,7 +35,7 @@ export default function Login() {
 
   return (
     <div className={s.shell}>
-      <section className={s.story} aria-label="About InvestEdge">
+      <section className={`${s.story} band`} aria-label="About InvestEdge">
         <Wordmark onDark />
         <div className={s.storyBody}>
           <h2 className={s.headline}>Research Indian stocks from the source.</h2>

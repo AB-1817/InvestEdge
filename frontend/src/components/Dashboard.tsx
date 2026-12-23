@@ -133,7 +133,7 @@ export default function Dashboard({ onNav }: { onNav: (id: string) => void }) {
 
   return (
     <div className={s.page}>
-      <section className={s.hero} data-onboarding="welcome" aria-labelledby="today">
+      <section className={`${s.hero} band`} data-onboarding="welcome" aria-labelledby="today">
         <div className={s.heroInner}>
           <div className={s.heroText}>
             <h1 id="today" className={s.heroTitle}>

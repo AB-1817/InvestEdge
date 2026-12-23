@@ -95,7 +95,7 @@ export default function NewsRAG() {
 
       <aside style={{ flex: "0 0 320px", maxWidth: "100%", padding: 24, borderLeft: "1px solid var(--border)" }} aria-label="Market context">
         <div style={{ marginBottom: 16 }}><LLMMetricsPanel /></div>
-        <section style={{ background: "var(--dark)", borderRadius: 12, padding: 20, marginBottom: 24, color: "#fff" }} aria-labelledby="stream">
+        <section className="band" style={{ background: "var(--dark)", borderRadius: 12, padding: 20, marginBottom: 24, color: "#fff" }} aria-labelledby="stream">
           <h2 id="stream" style={{ fontSize: 16, marginBottom: 12 }}>Market summary</h2>
           <p style={{ fontSize: 13, color: "var(--on-dark-soft)", lineHeight: 1.6 }}>
             {stream.isPending ? "Loading market summary…" : stream.isError || !stream.data || isUnavailable(stream.data) || !stream.data.text ? "Market summary unavailable right now." : stream.data.text}

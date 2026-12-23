@@ -30,6 +30,7 @@
   --dark-elevated: #16181c;
   --dark-line: #2a2d33;
   --on-dark: #ffffff;
+  --on-dark-body: #d5d8dc;
   --on-dark-soft: #a8acb3;
 
   --font-sans: "Geist Variable", -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -104,14 +105,46 @@
   --bg-elevated: #16181c;
   --bg-card: #16181c;
 
-  /* On a near-black page the "dark band" would vanish, so in dark mode it turns deep blue. */
-  --dark: #10296b;
-  --dark-elevated: #1a3884;
-  --dark-line: rgba(255, 255, 255, 0.16);
-  --on-dark-soft: #c2cce6;
+  /* On a near-black page a dark band would vanish, so in dark mode the band turns cream with dark text. */
+  --dark: #f3efe6;
+  --dark-elevated: #fbf9f4;
+  --dark-line: rgba(26, 24, 20, 0.12);
+  --on-dark: #1a1814;
+  --on-dark-body: #3a3731;
+  --on-dark-soft: #6a655b;
 
   color-scheme: dark;
 }
+
+/* Inside a cream band, everything goes back to light-theme colours. */
+[data-theme="dark"] .band {
+  --ink: #1a1814;
+  --body: #3a3731;
+  --muted: #6a655b;
+  --muted-soft: #8d877c;
+  --hairline: rgba(26, 24, 20, 0.12);
+  --hairline-soft: rgba(26, 24, 20, 0.07);
+  --surface-soft: #ebe6db;
+  --surface-strong: #e2dccf;
+  --bg-elevated: #fbf9f4;
+  --bg-card: #fbf9f4;
+  --primary: #1652f0;
+  --primary-active: #0f3fc0;
+  --primary-soft: #e9effe;
+  --up: #0a7c4a;
+  --up-soft: #e3f0e6;
+  --down: #c8202e;
+  --down-soft: #f8e6e4;
+  --warn: #9a5800;
+  --warn-soft: #f7ecd7;
+  color-scheme: light;
+}
+/* Older inline styles inside bands assume white text on black. */
+[data-theme="dark"] .band[style*="color: rgb(255, 255, 255)"],
+[data-theme="dark"] .band :not(button)[style*="color: rgb(255, 255, 255)"] { color: var(--on-dark) !important; }
+[data-theme="dark"] .band [style*="background: rgba(255, 255, 255"] { background: rgba(26, 24, 20, 0.07) !important; }
+[data-theme="dark"] .band[style*="border: 1px solid rgba(255, 255, 255"] { border-color: var(--dark-line) !important; }
+[data-theme="dark"] .band svg[stroke="#fff"] { stroke: var(--on-dark); }
 
 /* ── Rendered markdown (AI answers, legal pages) ─── */
 .md { font-size: 15px; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; }
@@ -128,13 +161,13 @@
 .md-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .md-table th { text-align: left; font-weight: 600; padding: 10px 14px; background: var(--surface-soft); border-bottom: 1px solid var(--hairline); }
 .md-table td { padding: 10px 14px; border-top: 1px solid var(--hairline-soft); vertical-align: top; }
-.md-band { color: #eef1f8; }
-.md-band .md-h3, .md-band .md-h4, .md-band strong { color: #ffffff; }
+.md-band { color: var(--on-dark-body); }
+.md-band .md-h3, .md-band .md-h4, .md-band strong { color: var(--on-dark); }
 .md-band .md-li > span:first-child { color: var(--on-dark-soft); }
 .md-band .md-hr { border-top-color: var(--dark-line); }
-.md-band .md-code { background: rgba(255, 255, 255, 0.12); }
+.md-band .md-code { background: var(--dark-elevated); }
 .md-band .md-table-wrap { border-color: var(--dark-line); }
-.md-band .md-table th { background: rgba(255, 255, 255, 0.06); border-bottom-color: var(--dark-line); color: #fff; }
+.md-band .md-table th { background: var(--dark-elevated); border-bottom-color: var(--dark-line); color: var(--on-dark); }
 .md-band .md-table td { border-top-color: var(--dark-line); }
 
 /* ── Base ─────────────────────────────────────────── */

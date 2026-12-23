@@ -135,7 +135,7 @@ export default function Portfolio() {
                 <div style={{ fontSize: 12, color: s.subColor }}>{s.sub}</div>
               </div>
             ))}
-            <div style={{ background: "var(--dark)", borderRadius: 12, padding: 20 }}>
+            <div className="band" style={{ background: "var(--dark)", borderRadius: 12, padding: 20 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
                 <Icon d={ICONS.chart} size={16} stroke="#a8acb3" />
                 <span style={{ fontSize: 11, color: "var(--on-dark-soft)" }}>Return</span>
@@ -245,7 +245,7 @@ export default function Portfolio() {
           {doctor && (
             <div style={{ marginBottom: 24, display: "flex", flexDirection: "column", gap: 20 }}>
               {/* Orchestrator Hero Synthesis */}
-              <div style={{
+              <div className="band" style={{
                 background: "var(--dark)",
                 borderRadius: 16, padding: "26px 28px", color: "#fff",
                 border: "1px solid rgba(255,255,255,0.12)",

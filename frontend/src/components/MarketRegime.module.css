@@ -7,7 +7,7 @@
 .hero { background: var(--dark); color: var(--on-dark); border-radius: var(--r-xl); padding: 40px; margin-bottom: 32px; }
 .regime { display: flex; align-items: center; gap: 14px; font-size: clamp(36px, 4.5vw, 56px); font-weight: 400; letter-spacing: -0.035em; line-height: 1; }
 .marker { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
-.desc { font-size: 16px; color: #d5d8dc; line-height: 1.6; max-width: 62ch; margin: 16px 0 28px; }
+.desc { font-size: 16px; color: var(--on-dark-body); line-height: 1.6; max-width: 62ch; margin: 16px 0 28px; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .metric { background: var(--dark-elevated); border: 1px solid var(--dark-line); border-radius: var(--r-lg); padding: 16px 18px; }
 .metricLabel { font-size: 13px; color: var(--on-dark-soft); margin-bottom: 6px; }

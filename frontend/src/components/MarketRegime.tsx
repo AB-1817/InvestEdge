@@ -30,7 +30,7 @@ function Body({ d }: { d: RegimeResult }) {
   const above = m.nifty != null && m.ema20 != null ? m.nifty > m.ema20 : null;
   return (
     <>
-      <section className={s.hero} aria-label="Current regime">
+      <section className={`${s.hero} band`} aria-label="Current regime">
         <div className={s.regime}>
           <span className={s.marker} style={{ background: MARKER[d.regime] ?? "#a8acb3" }} aria-hidden="true" />
           {d.regime}

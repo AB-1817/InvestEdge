@@ -60,7 +60,7 @@ function Result({ d }: { d: EarningsSetup }) {
             </ul>
           )}
         </section>
-        <section style={{ ...card, background: "var(--dark)", color: "var(--on-dark-soft)" }} aria-labelledby="ai">
+        <section className="band" style={{ ...card, background: "var(--dark)", color: "var(--on-dark-soft)" }} aria-labelledby="ai">
           <h2 id="ai" style={{ fontSize: 15, color: "#fff", marginBottom: 12 }}>AI commentary</h2>
           <Markdown tone="band" text={d.ai_analysis || "Commentary unavailable."} />
         </section>
