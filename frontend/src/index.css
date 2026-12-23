@@ -2,16 +2,17 @@
    One accent (blue) for actions and links; green/red only as text for price direction.
    Display type is light (400) with tight tracking; numbers use the mono face. */
 :root {
-  --canvas: #ffffff;
-  --surface-soft: #f7f8fa;
-  --surface-strong: #eef0f3;
-  --hairline: #dee1e6;
-  --hairline-soft: #eef0f3;
+  /* Light mode is a cream white page; cards sit on it in plain white. */
+  --canvas: #fbf9f4;
+  --surface-soft: #f4f0e7;
+  --surface-strong: #ebe5d9;
+  --hairline: #e2dbcc;
+  --hairline-soft: #ede7db;
 
-  --ink: #0a0b0d;
-  --body: #5b616e;
-  --muted: #6b717c;
-  --muted-soft: #a8acb3;
+  --ink: #14130f;
+  --body: #57534b;
+  --muted: #6b665c;
+  --muted-soft: #a39d90;
 
   --primary: #1652f0;
   --primary-active: #0f3fc0;
@@ -49,8 +50,8 @@
   --bg-primary: var(--canvas);
   --bg-base: var(--canvas);
   --bg-surface: var(--surface-soft);
-  --bg-elevated: var(--canvas);
-  --bg-card: var(--canvas);
+  --bg-elevated: #ffffff;
+  --bg-card: #ffffff;
   --border: var(--hairline);
   --border-focus: var(--primary);
   --text-primary: var(--ink);

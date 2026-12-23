@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { LEGAL } from "../config";
 import { renderMarkdown } from "./ChatUI";
+import s from "./LegalPage.module.css";
+import { Wordmark } from "./Wordmark";
 
 const docs = import.meta.glob("../legal/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -38,16 +40,28 @@ export default function LegalPage({ file }: { file: (typeof LEGAL_PAGES)[number]
   const raw = docs[`../legal/${file}.md`] ?? "";
   const { text, missing } = fillLegal(raw, LEGAL);
   return (
-    <main id="main" style={{ maxWidth: 760, margin: "0 auto", padding: "24px 20px 64px", color: "var(--text-primary)", lineHeight: 1.7, fontSize: 14 }}>
-      <p><Link to="/" style={{ color: "var(--text-muted)", fontSize: 12 }}>← Back to InvestEdge</Link></p>
-      {missing.length > 0 && (
-        <div role="alert" style={{ border: "1px solid var(--warn)", borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 12 }}>
-          This document is incomplete: the operator has not configured {missing.join(", ")}.
+    <div className={s.page}>
+      <header className={s.header}>
+        <div className={s.headerInner}>
+          <Link to="/" className={s.brand} aria-label="InvestEdge home"><Wordmark /></Link>
+          <Link to="/" className={s.back}>Back to InvestEdge</Link>
         </div>
-      )}
-      {renderMarkdown(text)}
-      <hr style={{ margin: "32px 0 12px", borderColor: "var(--border)" }} />
-      <LegalLinks />
-    </main>
+      </header>
+      <main id="main" className={s.main}>
+        {missing.length > 0 && (
+          <div role="alert" className={s.alert}>
+            <strong>Draft.</strong> This document is incomplete: the operator has not configured {missing.join(", ")}.
+          </div>
+        )}
+        <article className={`md ${s.doc}`}>{renderMarkdown(text)}</article>
+        <footer className={s.foot}>
+          <nav aria-label="Legal" className={s.footLinks}>
+            {LEGAL_PAGES.map((p) => (
+              <Link key={p.path} to={p.path} aria-current={p.file === file ? "page" : undefined}>{p.label}</Link>
+            ))}
+          </nav>
+        </footer>
+      </main>
+    </div>
   );
 }

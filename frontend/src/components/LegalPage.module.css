@@ -1,0 +1,19 @@
+.page { min-height: 100dvh; background: var(--canvas); color: var(--ink); }
+.header { border-bottom: 1px solid var(--hairline); background: var(--canvas); position: sticky; top: 0; z-index: 10; }
+.headerInner { max-width: 760px; margin: 0 auto; height: 64px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; }
+.brand { text-decoration: none; }
+.back { font-size: 14px; font-weight: 500; color: var(--body); text-decoration: none; padding: 8px 12px; border-radius: var(--r-pill); }
+.back:hover { color: var(--ink); background: var(--surface-soft); }
+.main { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; outline: none; }
+.alert { margin-bottom: 32px; padding: 14px 16px; border-radius: var(--r-md); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); color: var(--ink); font-size: 14px; line-height: 1.55; }
+.alert strong { color: var(--warn); }
+.doc { font-size: 16px; line-height: 1.75; color: var(--body); }
+.doc :global(.md-h3:first-child) { font-size: clamp(32px, 4vw, 44px); font-weight: 400; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); margin: 0 0 24px; }
+.doc :global(.md-h4) { font-size: 19px; color: var(--ink); margin: 36px 0 10px; letter-spacing: -0.01em; }
+.doc :global(.md-h3:not(:first-child)) { font-size: 22px; color: var(--ink); margin: 40px 0 12px; }
+.doc strong { color: var(--ink); }
+.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--hairline); }
+.footLinks { display: flex; gap: 20px; flex-wrap: wrap; }
+.footLinks a { font-size: 14px; color: var(--body); text-decoration: none; }
+.footLinks a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.footLinks a[aria-current="page"] { color: var(--ink); font-weight: 600; }

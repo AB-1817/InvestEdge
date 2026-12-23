@@ -79,7 +79,7 @@
 .stepTool:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Tools on a cream band */
-.cream { max-width: none; background: #f3efe6; padding-left: 32px; padding-right: 32px; }
+.cream { max-width: none; background: #f1eadc; padding-left: 32px; padding-right: 32px; }
 [data-theme="dark"] .cream { background: var(--surface-soft); }
 .toolCols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
 .colHead { font-size: 14px; font-weight: 600; color: var(--muted); padding-bottom: 14px; margin-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
