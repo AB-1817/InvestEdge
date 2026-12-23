@@ -16,7 +16,10 @@ ALEMBIC_INI = os.path.join(os.path.dirname(os.path.dirname(__file__)), "alembic.
 def head_revision() -> str:
     cfg = Config(ALEMBIC_INI)
     cfg.set_main_option("script_location", os.path.join(os.path.dirname(ALEMBIC_INI), "migrations"))
-    return ScriptDirectory.from_config(cfg).get_current_head()
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    if head is None:
+        raise RuntimeError("alembic has no head revision")
+    return head
 
 
 async def current_revision() -> str | None:

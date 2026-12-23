@@ -11,12 +11,14 @@ Implements 6 domain-specific agents:
 """
 import json
 import logging
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
-from .tools import ALL_TOOLS, get_tool_definitions
 import llm_client
 from llm_client import LLMResponse
+
+from .tools import ALL_TOOLS, get_tool_definitions
 
 logger = logging.getLogger("investedge.agents.subagents")
 
@@ -127,7 +129,7 @@ class BaseSubAgent:
 # ─── 1. Market Data Agent ─────────────────────────────────────────────────────
 
 class MarketDataAgent(BaseSubAgent):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             name="market_data_agent",
             role="Macro & Market Regime Specialist",
@@ -143,7 +145,7 @@ class MarketDataAgent(BaseSubAgent):
 # ─── 2. Technical Agent ───────────────────────────────────────────────────────
 
 class TechnicalAgent(BaseSubAgent):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             name="technical_agent",
             role="Quantitative Technical Analyst",
@@ -159,7 +161,7 @@ class TechnicalAgent(BaseSubAgent):
 # ─── 3. Fundamentals Agent ────────────────────────────────────────────────────
 
 class FundamentalsAgent(BaseSubAgent):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             name="fundamentals_agent",
             role="Equity Research Fundamental Analyst",
@@ -175,7 +177,7 @@ class FundamentalsAgent(BaseSubAgent):
 # ─── 4. News RAG Agent ────────────────────────────────────────────────────────
 
 class NewsRAGAgent(BaseSubAgent):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             name="news_rag_agent",
             role="Financial Intelligence Retrieval Specialist",
@@ -191,7 +193,7 @@ class NewsRAGAgent(BaseSubAgent):
 # ─── 5. Portfolio Agent ───────────────────────────────────────────────────────
 
 class PortfolioAgent(BaseSubAgent):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             name="portfolio_agent",
             role="Portfolio Allocation Specialist",
@@ -207,7 +209,7 @@ class PortfolioAgent(BaseSubAgent):
 # ─── 6. Risk Agent ────────────────────────────────────────────────────────────
 
 class RiskAgent(BaseSubAgent):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             name="risk_agent",
             role="Chief Risk Officer & Portfolio Health Doctor",

@@ -1,26 +1,27 @@
+from typing import Any, Optional
+
 import numpy as np
 from fastapi import APIRouter, HTTPException, Query
-from typing import List, Optional, Dict, Any
 
-from models_ledger import TrackRecordSummary
 from db.ledger_repo import SignalLedgerRepository
 from jobs import enqueue
+from models_ledger import TrackRecordSummary
 
 router = APIRouter(prefix="/api/track-record", tags=["Live Signal Track Record"])
 
 
 @router.get("/summary", response_model=TrackRecordSummary)
-async def get_track_record_summary(horizon_days: int = Query(default=15, description="Horizon days: 1, 5, or 15")):
+async def get_track_record_summary(horizon_days: int = Query(default=15, description="Horizon days: 1, 5, or 15")) -> Any:
     """
     Computes aggregate track record statistics from RESOLVED live InvestEdge signals.
     Prominently displays sample size n to preserve statistical honesty.
     """
     signals = await SignalLedgerRepository.list_signals(horizon_days=horizon_days, limit=1000)
-    
+
     total = len(signals)
     resolved_list = [s for s in signals if s.get("status") == "RESOLVED" and s.get("return_pct") is not None]
     pending_list = [s for s in signals if s.get("status") == "PENDING"]
-    
+
     n_resolved = len(resolved_list)
     n_pending = len(pending_list)
 
@@ -79,7 +80,7 @@ async def get_track_record_signals(
     result: Optional[str] = None,
     horizon_days: int = Query(default=15, description="Horizon days: 1, 5, or 15"),
     limit: int = Query(default=100, le=500)
-):
+) -> dict[str, Any]:
     """
     Returns list of live InvestEdge signals and their resolved/pending outcomes.
     """
@@ -94,7 +95,7 @@ async def get_track_record_signals(
 
 
 @router.get("/signal/{signal_id}")
-async def get_signal_audit_detail(signal_id: str):
+async def get_signal_audit_detail(signal_id: str) -> Any:
     """
     Returns full audit trail snapshot for a specific live signal.
     Exposes original price, indicators, market regime, confidence, and engine version at prediction time.
@@ -106,7 +107,7 @@ async def get_signal_audit_detail(signal_id: str):
 
 
 @router.post("/evaluate")
-async def trigger_outcome_evaluation():
+async def trigger_outcome_evaluation() -> Any:
     """
     Queues evaluation of pending live signals (also runs daily after the NSE close on the worker).
     Idempotent: resolved outcomes are never rewritten.

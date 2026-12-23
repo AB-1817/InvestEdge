@@ -7,14 +7,15 @@ a) Unstructured: News articles, Opportunity Radar corporate filings, bulk deals,
 b) Structured: Per-symbol fundamental reports and quarterly results rendered into
    dense, templated financial intelligence documents.
 """
-import uuid
 import logging
+import uuid
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
-from .embeddings import get_embedding_provider, BaseEmbeddingProvider
-from .store import PgVectorStore, Document, BaseVectorStore
+
+from .embeddings import BaseEmbeddingProvider, get_embedding_provider
+from .store import BaseVectorStore, Document, PgVectorStore
 
 logger = logging.getLogger("investedge.rag.ingest")
 
@@ -178,7 +179,6 @@ class IngestionEngine:
         """
         clean_sym = symbol.upper().replace(".NS", "").replace(".BO", "").strip()
         ticker = clean_sym + ".NS"
-
         provider = "provided"
         if info is None:
             from data import get_market_data
@@ -245,7 +245,6 @@ class IngestionEngine:
         Renders quarterly results into templated documents and indexes them.
         """
         clean_sym = symbol.upper().replace(".NS", "").replace(".BO", "").strip()
-        ticker = clean_sym + ".NS"
 
         reports = []
         if results_data:
@@ -276,7 +275,7 @@ class IngestionEngine:
                     "source": "Exchange Quarterly Filings",
                     "published_at": now_str,
                     "doc_type": "quarterly_result",
-                    "url": f"https://www.nseindia.com/companies-listing/corporate-filings-financial-results",
+                    "url": "https://www.nseindia.com/companies-listing/corporate-filings-financial-results",
                     "title": f"{clean_sym} Quarterly Financial Report",
                     "chunk_id": chunk_id,
                 }

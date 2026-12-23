@@ -3,8 +3,8 @@ Root conftest.py — adds backend/ to sys.path so both import styles work:
   - `from backend.main import app`  (used by backend/tests/)
   - `from backtesting.routes import ...` (used by main.py itself)
 """
-import sys
 import os
+import sys
 
 # Allow `from backend.X import ...` and bare `from X import ...` to coexist
 backend_dir = os.path.join(os.path.dirname(__file__), "backend")
@@ -21,8 +21,7 @@ import pandas as pd
 import pytest
 
 from data import set_market_data
-from data.base import(EarningsDatesResult, FundamentalsResult, HistoryResult, MarketDataProvider, Quote,
-                       SymbolNotFound)
+from data.base import EarningsDatesResult, FundamentalsResult, HistoryResult, MarketDataProvider, Quote, SymbolNotFound
 from data.service import MarketDataService
 
 
@@ -106,12 +105,12 @@ def _block_network(monkeypatch):
 # ── Auth: tests sign their own Supabase-style JWTs with a throwaway RSA key ──
 from cryptography.fernet import Fernet
 
-from testing_auth import _RSA, TEST_SUPABASE_URL, make_token
-
 import auth as _auth
 import broker_tokens as _broker
 import llm_budget as _budget
 from config import reset_settings_cache
+from testing_auth import _RSA, TEST_SUPABASE_URL, make_token
+
 
 @pytest.fixture(name="make_token")
 def _make_token_fixture():

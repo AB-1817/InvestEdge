@@ -133,8 +133,8 @@ def _fetch_single_news(sym: str, max_per: int = 6) -> List[dict]:
                     "time": content.get("pubDate") or content.get("displayTime"),
                     "source": "Yahoo Finance",
                 })
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("yfinance news fetch failed: %s", exc)
     return articles
 
 async def _fetch_news_titles(symbols: List[str], max_per: int = 4) -> List[dict]:

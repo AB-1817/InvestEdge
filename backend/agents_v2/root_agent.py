@@ -4,21 +4,27 @@ Hierarchical Root Orchestrator Agent for InvestEdge Agents v2.
 Delegates to specialized sub-agents, aggregates multi-perspective evidence,
 and executes the Critic/Reflection step before finalizing answers.
 """
-import uuid
-import time
 import asyncio
 import logging
-from typing import List, Dict, Any, Optional
+import time
+import uuid
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field, ValidationError
 
 import llm_client
 from config import get_settings
 
-from .subagents import (
-    MarketDataAgent, TechnicalAgent, FundamentalsAgent,
-    NewsRAGAgent, PortfolioAgent, RiskAgent, SubAgentResult
-)
 from .reflection import CriticReflectionEngine, ReflectionResult
+from .subagents import (
+    FundamentalsAgent,
+    MarketDataAgent,
+    NewsRAGAgent,
+    PortfolioAgent,
+    RiskAgent,
+    SubAgentResult,
+    TechnicalAgent,
+)
 
 logger = logging.getLogger("investedge.agents.root")
 
@@ -81,8 +87,8 @@ class RootAgent:
         has_holdings = bool(holdings)
         allowed = [n for n in ROUTABLE if has_holdings or n not in HOLDINGS_ONLY]
         prompt = (
-            f"Pick the specialist agents needed to answer the user's question.\n"
-            f"Agents: " + "; ".join(f"{n}: {ROUTABLE[n]}" for n in allowed) + "\n"
+            "Pick the specialist agents needed to answer the user's question.\n"
+            "Agents: " + "; ".join(f"{n}: {ROUTABLE[n]}" for n in allowed) + "\n"
             f"Question: {query!r}\nSymbol given: {symbol or 'none'}\nPortfolio holdings given: {has_holdings}\n"
             'Reply with JSON only: {"agents": ["<name>", ...], "reason": "<one sentence>"}. Choose 1-4 agents.'
         )

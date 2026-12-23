@@ -1,6 +1,9 @@
 """Technical indicators (pure pandas/numpy)."""
+from typing import Any
+
 import numpy as np
 import pandas as pd
+
 
 def _ema(series: pd.Series, length: int) -> pd.Series:
     return series.ewm(span=length, adjust=False).mean()
@@ -14,7 +17,7 @@ def _rsi(series: pd.Series, length: int = 14) -> pd.Series:
     rs = avg_gain / avg_loss.replace(0, np.nan)
     return 100 - (100 / (1 + rs))
 
-def _macd(series: pd.Series, fast=12, slow=26, signal=9):
+def _macd(series: pd.Series, fast: Any=12, slow: Any=26, signal: Any=9) -> Any:
     ema_fast   = _ema(series, fast)
     ema_slow   = _ema(series, slow)
     macd_line  = ema_fast - ema_slow
@@ -22,12 +25,12 @@ def _macd(series: pd.Series, fast=12, slow=26, signal=9):
     histogram  = macd_line - sig_line
     return macd_line, sig_line, histogram
 
-def _bbands(series: pd.Series, length=20, std=2):
+def _bbands(series: pd.Series, length: Any=20, std: Any=2) -> Any:
     mid   = series.rolling(length).mean()
     sigma = series.rolling(length).std()
     return mid + std * sigma, mid, mid - std * sigma   # upper, mid, lower
 
-def _atr(high: pd.Series, low: pd.Series, close: pd.Series, length=14) -> pd.Series:
+def _atr(high: pd.Series, low: pd.Series, close: pd.Series, length: Any=14) -> pd.Series:
     prev_close = close.shift(1)
     tr = pd.concat([
         high - low,

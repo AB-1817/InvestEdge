@@ -1,10 +1,9 @@
 import asyncio
 import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, List
 
 from data import get_market_data
-from datetime import datetime, timezone
-from typing import Dict, Any, List
-
 from db.ledger_repo import SignalLedgerRepository
 
 
@@ -116,7 +115,8 @@ async def evaluate_pending_signals() -> Dict[str, Any]:
                 if updated:
                     resolved_count += 1
 
-        except Exception:
+        except Exception as exc:
+            logging.getLogger("investedge").warning("outcome evaluation skipped one signal: %s", exc)
             continue
 
     return {

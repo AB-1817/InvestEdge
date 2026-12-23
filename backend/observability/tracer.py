@@ -2,9 +2,9 @@
 Local trace contexts for InvestEdge. No external tracing backend is integrated (Langfuse was
 claimed earlier but never installed); OpenTelemetry/Sentry export is planned for the CI/CD phase.
 """
-import uuid
 import logging
-from typing import Optional, Dict, Any, List
+import uuid
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("investedge.observability.tracer")
 
@@ -19,14 +19,14 @@ class NullSpan:
         self.status = "success"
         self.output = None
 
-    def end(self, output: Any = None, status: str = "success", level: Optional[str] = None):
+    def end(self, output: Any = None, status: str = "success", level: Optional[str] = None) -> None:
         self.output = output
         self.status = status
 
-    def event(self, name: str, metadata: Optional[Dict[str, Any]] = None):
+    def event(self, name: str, metadata: Optional[Dict[str, Any]] = None) -> None:
         pass
 
-    def generation(self, name: str, model: str = "", input: Any = None, output: Any = None, usage: Optional[Dict[str, Any]] = None):
+    def generation(self, name: str, model: str = "", input: Any = None, output: Any = None, usage: Optional[Dict[str, Any]] = None) -> Any:
         return self
 
 
@@ -46,7 +46,7 @@ class NullTrace:
         span_id = f"gen_{uuid.uuid4().hex[:12]}"
         return NullSpan(span_id=span_id, name=name, trace_id=self.id)
 
-    def update(self, output: Any = None, metadata: Optional[Dict[str, Any]] = None):
+    def update(self, output: Any = None, metadata: Optional[Dict[str, Any]] = None) -> None:
         if metadata:
             self.metadata.update(metadata)
 

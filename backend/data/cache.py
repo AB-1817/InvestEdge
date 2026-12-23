@@ -10,7 +10,7 @@ logger = logging.getLogger("investedge.data.cache")
 
 class MemoryCache:
     def __init__(self, max_items: int = 2000, clock: Callable[[], float] = time.monotonic):
-        self._d: "OrderedDict[str, tuple[float, str]]" = OrderedDict()
+        self._d: OrderedDict[str, tuple[float, str]] = OrderedDict()
         self._max = max_items
         self._clock = clock
 
@@ -51,7 +51,7 @@ class RedisCache:
             logger.exception("Redis cache write failed")
 
 
-def build_cache(redis_url: Optional[str]):
+def build_cache(redis_url: Optional[str]) -> Any:
     if redis_url:
         import redis
         return RedisCache(redis.Redis.from_url(redis_url))

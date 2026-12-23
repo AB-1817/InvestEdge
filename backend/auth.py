@@ -7,7 +7,7 @@ without SUPABASE_URL protected routes answer 503.
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import jwt
 from fastapi import HTTPException, Request
@@ -65,7 +65,7 @@ def set_key_resolver(fn: Optional[KeyResolver]) -> None:
     _resolver_override, _jwk_client = fn, None
 
 
-def _resolve_key(token: str, alg: str):
+def _resolve_key(token: str, alg: str) -> Any:
     if _resolver_override:
         return _resolver_override(token, alg)
     global _jwk_client
@@ -75,15 +75,15 @@ def _resolve_key(token: str, alg: str):
             raise AuthError(401, "Unsupported token algorithm")
         return s.supabase_jwt_secret
     if _jwk_client is None:
-        _jwk_client = PyJWKClient(f"{s.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json",
+        _jwk_client = PyJWKClient(f"{(s.supabase_url or '').rstrip('/')}/auth/v1/.well-known/jwks.json",
                                   cache_keys=True, lifespan=3600, timeout=5)
     try:
         return _jwk_client.get_signing_key_from_jwt(token).key
     except jwt.PyJWKClientConnectionError as e:
         logger.error("JWKS fetch failed: %s", e)
-        raise AuthError(503, "Authentication service unavailable")
+        raise AuthError(503, "Authentication service unavailable") from None
     except jwt.PyJWTError:
-        raise AuthError(401, "Invalid token")
+        raise AuthError(401, "Invalid token") from None
 
 
 def verify_token(token: str) -> AuthUser:
@@ -93,7 +93,7 @@ def verify_token(token: str) -> AuthUser:
     try:
         alg = jwt.get_unverified_header(token).get("alg", "")
     except jwt.PyJWTError:
-        raise AuthError(401, "Invalid token")
+        raise AuthError(401, "Invalid token") from None
     if alg != "HS256" and alg not in ASYMMETRIC_ALGS:
         raise AuthError(401, "Unsupported token algorithm")
     key = _resolve_key(token, alg)
@@ -102,9 +102,9 @@ def verify_token(token: str) -> AuthUser:
                             issuer=f"{s.supabase_url.rstrip('/')}/auth/v1",
                             options={"require": ["exp", "sub", "aud", "iss"]}, leeway=10)
     except jwt.ExpiredSignatureError:
-        raise AuthError(401, "Token expired")
+        raise AuthError(401, "Token expired") from None
     except (jwt.PyJWTError, TypeError, ValueError):   # TypeError/ValueError: key unusable for this alg
-        raise AuthError(401, "Invalid token")
+        raise AuthError(401, "Invalid token") from None
     role = "admin" if (claims.get("app_metadata") or {}).get("role") == "admin" else "user"
     return AuthUser(id=str(claims["sub"]), email=claims.get("email"), role=role)
 
@@ -136,10 +136,10 @@ def llm_cost(path: str) -> int:
 class AuthMiddleware:
     """Pure ASGI. Verifies the bearer token, enforces the policy, and charges the LLM budget."""
 
-    def __init__(self, app):
+    def __init__(self, app: Any) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> Any:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         request = Request(scope, receive)
@@ -170,11 +170,11 @@ class AuthMiddleware:
         return await self.app(scope, receive, send)
 
 
-    async def _run_charged(self, scope, receive, send, user_id: str):
+    async def _run_charged(self, scope: Any, receive: Any, send: Any, user_id: str) -> None:
         """Run the app; refund the reservation if the call failed (nothing useful was produced)."""
         status = {"code": 0}
 
-        async def capture(message):
+        async def capture(message: Any) -> None:
             if message["type"] == "http.response.start":
                 status["code"] = message["status"]
             await send(message)
@@ -188,7 +188,7 @@ class AuthMiddleware:
 
 
 def current_user(request: Request) -> AuthUser:
-    user = getattr(request.state, "user", None)
+    user: Optional[AuthUser] = getattr(request.state, "user", None)
     if user is None:
         raise AuthError(401, "Authentication required")
     return user

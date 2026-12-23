@@ -1,5 +1,5 @@
-import pytest
 from fastapi.testclient import TestClient
+
 from backend.main import app, get_cors_origins
 
 client = TestClient(app)

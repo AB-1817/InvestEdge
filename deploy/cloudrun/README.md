@@ -1,178 +1,59 @@
-# InvestEdge — Google Cloud Run Deployment Guide
+# Deploying InvestEdge to Google Cloud Run
 
-This guide documents deploying the production-grade InvestEdge FastAPI backend to **Google Cloud Run**, with serverless auto-scaling, **Google Secret Manager** for zero-leak credential storage, and **Google Artifact Registry** for container storage.
+The API is deployed by `.github/workflows/backend-ci.yml` on every push to `main` that passes lint, mypy (strict),
+tests (coverage gate), the eval gate and the Docker build. Authentication uses Workload Identity Federation: GitHub's
+OIDC token is exchanged for short-lived credentials, so no service-account JSON key exists anywhere.
 
-> **Status:** Deployment scripts and configuration verified syntactically. Live Cloud Run provisioning is **NOT VERIFIED** without live GCP account credentials (per Rule 5).
+**Status:** the workflow and these commands have not been run against a real GCP project. Treat the first deploy as a
+test, and watch the `deploy` job.
 
----
+## What must exist first
 
-## 1. Architecture Overview
+| Piece | Notes |
+|---|---|
+| Cloud SQL for PostgreSQL 15+ | Needs the `vector` extension (`CREATE EXTENSION vector`). Run `alembic upgrade head` once from a trusted machine or Cloud Run job before the first deploy. |
+| Memorystore (Redis) or any Redis 6+ | Required in production: rate limiting, LLM budget counters and the Arq queue. |
+| Supabase project | Auth + row-level security. Apply `backend/db/supabase_schema.sql`. |
+| Artifact Registry (Docker) repo | The workflow pushes `investedge-api:<git sha>`. |
+| Secret Manager secrets | `GROQ_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BROKER_TOKEN_KEY`, `UPSTOX_ACCESS_TOKEN`, `SENTRY_DSN` (can be empty). |
+| A licensed market-data credential | Upstox or Angel. Production refuses to start without one; yfinance is development-only. |
 
-```
-Frontend (Vercel SPA)
-       │ HTTPS / CORS
-       ▼
-Google Cloud Run (investedge-backend)
-   ├── Ingress: Auto TLS, HTTP/2, auto-scaling (0 → 10 instances)
-   ├── Memory: 1Gi | CPU: 1 | Concurrency: 80 | Timeout: 300s
-   ├── Healthchecks: GET /healthz (liveness), GET /readyz (readiness)
-   └── Secret Manager Bindings:
-         ├── GROQ_API_KEY
-         ├── GROQ_API_KEY_2
-         ├── GOOGLE_API_KEY (Gemini embeddings & ADK)
-         ├── LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY
-         └── RAG_ADMIN_TOKEN
-```
+The service refuses to boot in production when a required variable is missing (`config.validate_for_startup`).
 
----
-
-## 2. Prerequisites
-
-1. [Google Cloud SDK (`gcloud`)](https://cloud.google.com/sdk/docs/install) installed.
-2. Authenticate to GCP:
-   ```bash
-   gcloud auth login
-   gcloud config set project YOUR_PROJECT_ID
-   ```
-3. Enable required GCP service APIs:
-   ```bash
-   gcloud services enable \
-     run.googleapis.com \
-     artifactregistry.googleapis.com \
-     secretmanager.googleapis.com \
-     cloudbuild.googleapis.com
-   ```
-
----
-
-## 3. Secret Manager Setup
-
-Store all production keys securely in Secret Manager so they are mounted into the Cloud Run container at runtime without appearing in plain text or environment logs:
+## Workload Identity Federation (one-time)
 
 ```bash
-# 1. Groq Keys
-echo -n "gsk_your_groq_key" | gcloud secrets create GROQ_API_KEY --data-file=-
-echo -n "gsk_your_second_groq_key" | gcloud secrets create GROQ_API_KEY_2 --data-file=-
+PROJECT_ID=...; PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
+REPO=AB-1817/InvestEdge   # owner/name allowed to deploy
 
-# 2. Google Gemini / Vertex Key (for Embeddings & Agents)
-echo -n "AIzaSy_your_gemini_key" | gcloud secrets create GOOGLE_API_KEY --data-file=-
-
-# 3. Langfuse Observability Keys (optional, Phase 4)
-echo -n "pk-lf-..." | gcloud secrets create LANGFUSE_PUBLIC_KEY --data-file=-
-echo -n "sk-lf-..." | gcloud secrets create LANGFUSE_SECRET_KEY --data-file=-
-
-# 4. RAG Ingest Admin Token (Phase 2)
-echo -n "super-secret-admin-token" | gcloud secrets create RAG_ADMIN_TOKEN --data-file=-
-```
-
-Grant Cloud Run's default service account permission to read these secrets:
-```bash
-PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --format="value(projectNumber)")
-
-for secret in GROQ_API_KEY GROQ_API_KEY_2 GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY RAG_ADMIN_TOKEN; do
-  gcloud secrets add-iam-policy-binding "${secret}" \
-    --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
-    --role="roles/secretmanager.secretAccessor"
+gcloud iam service-accounts create gh-deployer
+SA=gh-deployer@$PROJECT_ID.iam.gserviceaccount.com
+for role in roles/run.admin roles/artifactregistry.writer roles/iam.serviceAccountUser; do
+  gcloud projects add-iam-policy-binding $PROJECT_ID --member=serviceAccount:$SA --role=$role
 done
+
+gcloud iam workload-identity-pools create github --location=global
+gcloud iam workload-identity-pools providers create-oidc github-oidc --location=global \
+  --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository \
+  --attribute-condition="assertion.repository=='$REPO'"
+gcloud iam service-accounts add-iam-policy-binding $SA --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
 ```
 
----
+The runtime service account also needs `roles/secretmanager.secretAccessor` on the secrets above.
 
-## 4. One-Click Deployment Script
+## GitHub repository variables (Settings, Variables; none are secret)
 
-Execute the provided automated deployment script:
+`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_AR_REPO`, `GCP_CLOUD_RUN_SERVICE`, `GCP_SERVICE_ACCOUNT`,
+`GCP_WIF_PROVIDER` (`projects/<number>/locations/global/workloadIdentityPools/github/providers/github-oidc`),
+`CORS_ORIGINS`. The deploy job is skipped (visibly) while `GCP_WIF_PROVIDER` is unset. Create a `production`
+environment to add required reviewers.
 
-```bash
-export GCP_PROJECT_ID="your-project-id"
-export GCP_REGION="us-central1"
-export CORS_ORIGINS="https://invest-edge-eight.vercel.app,http://localhost:5173"
+## Not covered by the workflow
 
-chmod +x deploy/cloudrun/deploy.sh
-./deploy/cloudrun/deploy.sh
-```
-
-### Manual Step-by-Step Alternative
-
-```bash
-# 1. Create Docker repository in Artifact Registry
-gcloud artifacts repositories create investedge-repo \
-  --repository-format=docker \
-  --location=us-central1 \
-  --description="InvestEdge Docker images"
-
-# 2. Build and push container image using Cloud Build
-gcloud builds submit --tag us-central1-docker.pkg.dev/$PROJECT_ID/investedge-repo/investedge-backend:latest ./backend
-
-# 3. Deploy to Cloud Run
-gcloud run deploy investedge-backend \
-  --image us-central1-docker.pkg.dev/$PROJECT_ID/investedge-repo/investedge-backend:latest \
-  --region us-central1 \
-  --platform managed \
-  --allow-unauthenticated \
-  --min-instances 0 \
-  --max-instances 10 \
-  --concurrency 80 \
-  --timeout 300s \
-  --memory 1Gi \
-  --cpu 1 \
-  --set-env-vars "CORS_ORIGINS=https://invest-edge-eight.vercel.app,PORT=8000" \
-  --set-secrets "GROQ_API_KEY=GROQ_API_KEY:latest,GROQ_API_KEY_2=GROQ_API_KEY_2:latest,GOOGLE_API_KEY=GOOGLE_API_KEY:latest"
-```
-
----
-
-## 5. Verification & Health Probes
-
-Once deployed, query the health endpoints:
-
-```bash
-SERVICE_URL=$(gcloud run services describe investedge-backend --region=us-central1 --format="value(status.url)")
-
-# Liveness probe
-curl -f "${SERVICE_URL}/healthz"
-# Expected response: {"status":"ok","service":"investedge-backend","version":"2.0.0"}
-
-# Readiness probe
-curl -f "${SERVICE_URL}/readyz"
-# Expected response: {"status":"ready","database":"ok",...}
-```
-
----
-
-## 6. Continuous Deployment via Workload Identity Federation (WIF)
-
-To deploy automatically from GitHub Actions without storing long-lived service account keys:
-
-1. Create a Workload Identity Pool and Provider in GCP:
-   ```bash
-   gcloud iam workload-identity-pools create "github-pool" \
-     --project="${PROJECT_ID}" --location="global" --display-name="GitHub Pool"
-
-   gcloud iam workload-identity-pools providers create-oidc "github-provider" \
-     --project="${PROJECT_ID}" --location="global" \
-     --workload-identity-pool="github-pool" \
-     --display-name="GitHub Provider" \
-     --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository" \
-     --issuer-uri="https://token.actions.githubusercontent.com"
-   ```
-
-2. Bind the GitHub repository to the deployer service account:
-   ```bash
-   gcloud iam service-accounts add-iam-policy-binding "investedge-deployer@${PROJECT_ID}.iam.gserviceaccount.com" \
-     --project="${PROJECT_ID}" \
-     --role="roles/iam.workloadIdentityUser" \
-     --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-pool/attribute.repository/AB-1817/InvestEdge"
-   ```
-
-3. Enable the deploy job in `.github/workflows/backend-ci.yml`.
-
----
-
-## 7. Maintaining Render Deployment
-
-InvestEdge remains fully compatible with Render:
-- `backend/runtime.txt` specifies Python 3.11.9.
-- Render Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Health Check Path: `/healthz` (or legacy `/health`)
-- Environment variables: set `GROQ_API_KEY`, `CORS_ORIGINS` in Render dashboard.
-
+- **Arq worker** (RAG ingestion, background jobs) is a separate Cloud Run service or job running the same image with
+  command `python -m arq jobs.WorkerSettings`. It is not deployed automatically.
+- **Migrations** are not run on deploy. Run `alembic upgrade head` against the production database first.
+- **Embedding model** is baked into the image (`/opt/models`), so cold starts do not download it.
+- **Telemetry** is optional: set `SENTRY_DSN` and/or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`. Startup logs state which are on.

@@ -1,15 +1,13 @@
-import pandas as pd
-import numpy as np
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Tuple, Optional
+from typing import List, Optional
 
-from .models import (
-    BacktestRequest, BacktestResult, Trade, EquityPoint,
-    PerformanceSummary, SignalEvidenceResponse
-)
+import numpy as np
+import pandas as pd
+
 from .data import fetch_historical_ohlcv, validate_ohlcv_data
-from .strategies import get_strategy, _ema
 from .metrics import compute_performance_summary
+from .models import BacktestRequest, BacktestResult, EquityPoint, SignalEvidenceResponse, Trade
+from .strategies import _ema, get_strategy
 
 
 def run_backtest(req: BacktestRequest) -> BacktestResult:
@@ -25,7 +23,7 @@ def run_backtest(req: BacktestRequest) -> BacktestResult:
 
     # Fetch Benchmark Data
     nifty_df = None
-    if req.params and req.params.regime_filter_enabled or req.benchmark_symbol == "^NSEI":
+    if (req.params and req.params.regime_filter_enabled) or req.benchmark_symbol == "^NSEI":
         try:
             nifty_df = fetch_historical_ohlcv(req.benchmark_symbol, period=req.period)
         except Exception:
@@ -45,7 +43,6 @@ def run_backtest(req: BacktestRequest) -> BacktestResult:
 
     dates = df.index
     n_bars = len(df)
-    in_trade = False
     active_trade_exit_bar = -1
 
     # Track Nifty regime for metadata tagging
@@ -154,11 +151,8 @@ def run_backtest(req: BacktestRequest) -> BacktestResult:
 
     # Benchmark initial price
     bm_start_price = float(benchmark_df["close"].iloc[0]) if not benchmark_df.empty else 1.0
-    stock_start_price = float(df["close"].iloc[0]) if not df.empty else 1.0
-
     trade_map = {t.entry_date: t for t in trades}
     active_t: Optional[Trade] = None
-    active_t_end_idx = -1
 
     equity_values = []
 
@@ -281,7 +275,7 @@ def get_historical_signal_evidence(symbol: str, signal_type: str = "RSI Oversold
             ),
             disclosure="Deterministic simulation executed at next-session Open with 0.1% fee + 0.05% slippage."
         )
-    except Exception as e:
+    except Exception:
         return SignalEvidenceResponse(
             symbol=symbol.upper(),
             signal_type=signal_type,

@@ -1,5 +1,4 @@
 import asyncio
-import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +8,6 @@ from data.service import MarketDataService
 from db.ledger_repo import SignalLedgerRepository, normalize_bias
 from ledger_service import record_investedge_signal
 from main import app
-from models_ledger import SignalRecordSchema
 from outcome_evaluator import evaluate_pending_signals
 
 client = TestClient(app)

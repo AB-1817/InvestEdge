@@ -1,13 +1,12 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
 
 import common
-from common import (_fetch_single_news, _fundamentals, _ohlcv, _now_iso,
-                    get_cached, nse, set_cached, sf, unavailable)
+from common import _fetch_single_news, _fundamentals, _now_iso, _ohlcv, get_cached, nse, set_cached, sf, unavailable
 from data import get_market_data
 from indicators import _atr, _ema, _rsi
 from symbols import validate_symbol
@@ -20,7 +19,7 @@ from earnings_event_study import get_earnings_event_study  # noqa: E402
 # ─── 5. Innovation 2: Real-time Market Regime Detector ─────────────────────────
 
 @router.get("/api/market/regime")
-async def market_regime():
+async def market_regime() -> dict[str, Any]:
     try:
         df = _ohlcv("^NSEI", "1y")
         regime_src, regime_as_of = df.attrs["source"], df.attrs["as_of"]
@@ -67,7 +66,7 @@ async def market_regime():
             f"Write a 2-3 sentence actionable tactical insight for an Indian retail equity investor. "
             f"Mention specific asset allocation, sectors to prefer or avoid, and risk management rule."
         )
-        ai_insight = await common._groq_chat(prompt, system="You are a senior macro market strategist at an Indian institutional fund.")
+        ai_insight: str | None = await common._groq_chat(prompt, system="You are a senior macro market strategist at an Indian institutional fund.")
         if not ai_insight:
             ai_insight = None
 
@@ -92,7 +91,7 @@ async def market_regime():
             "as_of": regime_as_of,
         }
     except Exception as e:
-        raise HTTPException(500, f"Market regime error: {str(e)}")
+        raise HTTPException(500, f"Market regime error: {e!s}") from None
 
 # ─── 6. Innovation 3: AI Earnings Surprise Predictor ─────────────────────────
 
@@ -118,8 +117,6 @@ async def earnings_predictor(symbol: str):
         rec          = info.get("recommendationKey", "hold")
         upside       = sf(((info.get("targetMeanPrice", 0) or 0) - (info.get("currentPrice", 0) or 1)) / (info.get("currentPrice", 1) or 1) * 100)
         num_analysts = info.get("numberOfAnalystOpinions", 0)
-        pe           = sf(info.get("trailingPE"))
-        rev_growth   = sf((info.get("revenueGrowth") or 0) * 100)
         earnings_growth = sf((info.get("earningsGrowth") or 0) * 100)
 
         # Headlines come from the dev-only news source; empty in production (no licensed feed).
@@ -179,7 +176,7 @@ async def earnings_predictor(symbol: str):
             f"Recent headlines: {'; '.join(news_articles[:3]) if news_articles else 'None'}.\n"
             f"Write 2-3 neutral, factual sentences describing the data above and 1 risk to monitor. Do not recommend buying or selling."
         )
-        ai_analysis = await common._groq_chat(prompt, system="You describe Indian equity data neutrally for research and education. Never give buy/sell advice.")
+        ai_analysis: str | None = await common._groq_chat(prompt, system="You describe Indian equity data neutrally for research and education. Never give buy/sell advice.")
         if not ai_analysis:
             ai_analysis = None
 
@@ -187,8 +184,8 @@ async def earnings_predictor(symbol: str):
         event_study = None
         try:
             event_study = get_earnings_event_study(ticker)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("event study unavailable for %s: %s", ticker, exc)
 
         return {
             "symbol": symbol.upper(),
@@ -213,7 +210,7 @@ async def earnings_predictor(symbol: str):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(500, f"Earnings predictor error: {str(e)}")
+        raise HTTPException(500, f"Earnings predictor error: {e!s}") from None
 
 @router.get("/api/earnings/event-study/{symbol}", tags=["Earnings"])
 async def earnings_event_study_endpoint(symbol: str):
@@ -221,7 +218,7 @@ async def earnings_event_study_endpoint(symbol: str):
     try:
         return get_earnings_event_study(symbol)
     except Exception as e:
-        raise HTTPException(500, f"Error generating event study for {symbol}: {str(e)}")
+        raise HTTPException(500, f"Error generating event study for {symbol}: {e!s}") from None
 
 # ─── 7. Live Market Indices (Nifty 50, Sensex, Bank Nifty) ───────────────────
 

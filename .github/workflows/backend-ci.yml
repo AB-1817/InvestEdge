@@ -1,81 +1,56 @@
-name: Backend CI & Cloud Run
+name: Backend CI/CD
 
 on:
   push:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "deploy/**"
-      - ".github/workflows/backend-ci.yml"
-      - "docker-compose.yml"
-      - "conftest.py"
+    paths: ["backend/**", "deploy/**", "pyproject.toml", "uv.lock", "conftest.py", "testing_auth.py", ".github/workflows/backend-ci.yml"]
   pull_request:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "deploy/**"
-      - ".github/workflows/backend-ci.yml"
-      - "docker-compose.yml"
-      - "conftest.py"
+    paths: ["backend/**", "deploy/**", "pyproject.toml", "uv.lock", "conftest.py", "testing_auth.py", ".github/workflows/backend-ci.yml"]
   workflow_dispatch:
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
-  id-token: write # Required for GCP Workload Identity Federation
+
+env:
+  PYTHON_VERSION: "3.11"
+  UV_FROZEN: "1"          # never re-resolve in CI: uv.lock is the source of truth
 
 jobs:
-  lint-and-typecheck:
-    name: Lint (Ruff) & Type-Check (MyPy)
+  lint-and-types:
+    name: Ruff and mypy (strict)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: backend/requirements.txt
-
-      - name: Install dependencies & linters
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - run: uv sync --python ${{ env.PYTHON_VERSION }}
+      - name: Lockfile and exported requirements are in sync
         run: |
-          python -m pip install --upgrade pip
-          pip install ruff mypy pytest httpx
-          pip install -r backend/requirements.txt
-
-      - name: Lint with Ruff
-        run: |
-          ruff check backend/ --select E9,F63,F7,F82
-
-      - name: Type-check with MyPy (Lenient)
-        run: |
-          mypy backend/ --ignore-missing-imports --no-strict-optional --allow-redefinition || true
+          uv lock --check
+          uv export --no-dev --no-hashes --no-emit-project -q -o /tmp/requirements.txt
+          diff <(grep -v '^#' /tmp/requirements.txt) <(grep -v '^#' backend/requirements.txt) \
+            || { echo "backend/requirements.txt is stale: run uv export (see Dockerfile header)"; exit 1; }
+      - run: uv run ruff check backend conftest.py testing_auth.py
+      - run: uv run mypy backend
 
   test:
-    name: Pytest Suite
+    name: Tests (hermetic, coverage gate)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: backend/requirements.txt
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r backend/requirements-dev.txt httpx
-
-      - name: Run Pytest (embedded Postgres 16 + pgvector via pgserver; migrations applied by the fixtures)
-        env:
-          GROQ_API_KEY: "mock_test_key"
-        run: |
-          python -m pytest backend/tests backend/backtesting/tests -v --tb=short
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - run: uv sync --python ${{ env.PYTHON_VERSION }}
+      - name: Pytest with embedded Postgres 16 + pgvector (pgserver); no network services
+        run: uv run pytest --cov --cov-report=xml --cov-report=term-missing:skip-covered
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: coverage-xml, path: coverage.xml }
 
   eval-gate:
     name: Retrieval and RAG evaluation gate
@@ -86,69 +61,81 @@ jobs:
       EMBEDDING_CACHE_DIR: ${{ github.workspace }}/.embedding-cache
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: backend/requirements.txt
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
-      - name: Cache embedding model
-        uses: actions/cache@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - run: uv sync --python ${{ env.PYTHON_VERSION }}
+      - uses: actions/cache@v4
         with:
           path: .embedding-cache
           key: embedding-bge-small-en-v1.5
       - name: Run evals (fails on threshold or baseline regression)
         working-directory: backend
-        run: python -m evals.run
+        run: uv run python -m evals.run
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: eval-report
-          path: backend/evals/results/
+        with: { name: eval-report, path: backend/evals/results/ }
 
   docker-build:
-    name: Docker Container Build
+    name: Docker image builds
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Backend Docker Image
-        uses: docker/build-push-action@v5
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
         with:
           context: ./backend
-          file: backend/Dockerfile
           push: false
-          tags: investedge-backend:ci-check
+          tags: investedge-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-  # Optional Cloud Run CD via Workload Identity Federation (WIF)
-  # Uncomment when GCP credentials, Artifact Registry & Workload Identity Pool are configured
-  # deploy-cloudrun:
-  #   name: Deploy to Google Cloud Run
-  #   needs: [lint-and-typecheck, test, docker-build]
-  #   if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Checkout repository
-  #       uses: actions/checkout@v4
-  #
-  #     - name: Authenticate to Google Cloud
-  #       uses: google-github-actions/auth@v2
-  #       with:
-  #         workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-  #         service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-  #
-  #     - name: Set up Cloud SDK
-  #       uses: google-github-actions/setup-gcloud@v2
-  #
-  #     - name: Deploy to Cloud Run
-  #       run: |
-  #         chmod +x deploy/cloudrun/deploy.sh
-  #         ./deploy/cloudrun/deploy.sh
-
+  deploy:
+    name: Deploy to Cloud Run (Workload Identity Federation)
+    needs: [lint-and-types, test, eval-gate, docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write       # mint the OIDC token exchanged for short-lived GCP credentials; no JSON key exists
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_AR_REPO }}/investedge-api:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+      - name: Build and push
+        run: |
+          docker build -t "$IMAGE" backend
+          docker push "$IMAGE"
+      - name: Deploy API service
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.GCP_CLOUD_RUN_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          image: ${{ env.IMAGE }}
+          env_vars: |
+            ENVIRONMENT=production
+            CORS_ORIGINS=${{ vars.CORS_ORIGINS }}
+            RELEASE=${{ github.sha }}
+            LOG_FORMAT=json
+          secrets: |
+            GROQ_API_KEY=GROQ_API_KEY:latest
+            DATABASE_URL=DATABASE_URL:latest
+            REDIS_URL=REDIS_URL:latest
+            SUPABASE_URL=SUPABASE_URL:latest
+            SUPABASE_ANON_KEY=SUPABASE_ANON_KEY:latest
+            BROKER_TOKEN_KEY=BROKER_TOKEN_KEY:latest
+            UPSTOX_ACCESS_TOKEN=UPSTOX_ACCESS_TOKEN:latest
+            SENTRY_DSN=SENTRY_DSN:latest
+          flags: --cpu=1 --memory=2Gi --min-instances=1 --max-instances=10 --concurrency=40 --timeout=300 --allow-unauthenticated
+      - name: Smoke test /readyz
+        run: |
+          URL=$(gcloud run services describe "${{ vars.GCP_CLOUD_RUN_SERVICE }}" --region "$REGION" --format='value(status.url)')
+          for i in 1 2 3 4 5 6; do curl -fsS "$URL/readyz" && exit 0; sleep 10; done
+          echo "readyz never returned 200" && exit 1

@@ -3,12 +3,22 @@ import logging
 import threading
 import time
 from datetime import timedelta
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 import httpx
 
-from .base import (HistoryResult, MarketDataProvider, ProviderError, ProviderNotConfigured, Quote,
-                   SymbolNotFound, candles_to_frame, period_to_days, utcnow, utcnow_iso)
+from .base import (
+    HistoryResult,
+    MarketDataProvider,
+    ProviderError,
+    ProviderNotConfigured,
+    Quote,
+    SymbolNotFound,
+    candles_to_frame,
+    period_to_days,
+    utcnow,
+    utcnow_iso,
+)
 
 logger = logging.getLogger("investedge.data.angel")
 BASE = "https://apiconnect.angelone.in"
@@ -21,7 +31,7 @@ SESSION_TTL = 6 * 3600
 class AngelProvider(MarketDataProvider):
     name = "angel"
 
-    def __init__(self, api_key, client_code, pin, totp_secret, client: Optional[httpx.Client] = None):
+    def __init__(self, api_key: Any, client_code: Any, pin: Any, totp_secret: Any, client: Optional[httpx.Client] = None) -> None:
         self._key, self._code, self._pin, self._totp = api_key, client_code, pin, totp_secret
         self._client = client or httpx.Client(timeout=10)
         self._jwt: Optional[str] = None
@@ -32,7 +42,7 @@ class AngelProvider(MarketDataProvider):
     def configured(self) -> bool:
         return all([self._key, self._code, self._pin, self._totp])
 
-    def _headers(self, auth: bool = True) -> dict:
+    def _headers(self, auth: bool = True) -> dict[str, str]:
         h = {"Content-Type": "application/json", "Accept": "application/json", "X-UserType": "USER",
              "X-SourceID": "WEB", "X-ClientLocalIP": "127.0.0.1", "X-ClientPublicIP": "127.0.0.1",
              "X-MACAddress": "00:00:00:00:00:00", "X-PrivateKey": self._key}
@@ -54,7 +64,7 @@ class AngelProvider(MarketDataProvider):
             raise ProviderError(f"angel login rejected: {body.get('message')}")
         self._jwt, self._jwt_at = jwt, time.monotonic()
 
-    def _post(self, path: str, payload: dict) -> dict:
+    def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         if not self.configured():
             raise ProviderNotConfigured("Angel credentials not set")
         with self._lock:
@@ -75,7 +85,7 @@ class AngelProvider(MarketDataProvider):
             raise ProviderError("angel returned invalid JSON") from e
         if body.get("status") is False:
             raise ProviderError(f"angel error: {body.get('message')}")
-        return body
+        return dict(body)
 
     def _load_tokens(self) -> None:
         try:
@@ -87,7 +97,7 @@ class AngelProvider(MarketDataProvider):
         self._tokens = {r["symbol"][:-3]: r["token"] for r in rows
                         if r.get("exch_seg") == "NSE" and str(r.get("symbol", "")).endswith("-EQ")}
 
-    def _resolve(self, symbol: str):
+    def _resolve(self, symbol: str) -> Any:
         s = symbol.upper()
         if s in INDEX_TOKENS:
             return INDEX_TOKENS[s]

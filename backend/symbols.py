@@ -46,7 +46,7 @@ def validate_symbol(raw: str) -> str:
     try:
         return normalize_symbol(raw)
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from None
 
 
 Symbol = Annotated[str, AfterValidator(normalize_symbol)]

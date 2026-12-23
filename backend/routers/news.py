@@ -7,8 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 import common
-from common import (_fetch_news_titles, _fetch_single_news, _now_iso,
-                    get_cached, nse, set_cached, unavailable)
+from common import _fetch_news_titles, _fetch_single_news, _now_iso, get_cached, nse, set_cached, unavailable
 from symbols import Symbol, validate_symbol
 
 logger = logging.getLogger("investedge")
@@ -98,16 +97,19 @@ async def synthesize_news(req: SynthesisReq):
         try:
             from rag.retriever import Retriever
             retriever = Retriever()
-            answer, citations = await retriever.answer_with_rag(req.query, symbol=req.symbol, k=4)
+            rag = await retriever.answer_with_rag(req.query, symbol=req.symbol, k=4)
             return {
                 "query": req.query,
                 "symbol": req.symbol,
-                "article_count": len(citations),
-                "summary": answer,
-                "citations": [c.model_dump() for c in citations],
+                "status": rag.status,
+                "article_count": len(rag.citations),
+                "summary": rag.answer,
+                "refusal_reason": rag.refusal_reason,
+                "citations": [c.model_dump() for c in rag.citations],
+                "disclaimer": rag.disclaimer,
                 "vector_rag_active": True,
-                "source": "Vector RAG + LLM",
-                "as_of": _now_iso(),
+                "source": rag.source,
+                "as_of": rag.as_of,
             }
         except Exception as e:
             logger.warning("Vector RAG synthesis failed, using live headlines instead: %s", e)

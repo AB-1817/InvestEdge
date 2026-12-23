@@ -2,15 +2,16 @@
 FastAPI Routes for InvestEdge Vector RAG (/api/v2/rag).
 """
 import logging
-from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Depends
+from typing import Any, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from auth import AuthUser, admin_user
+from jobs import enqueue
 from symbols import Symbol
 
-from .retriever import Retriever, Citation
-from jobs import enqueue
+from .retriever import Citation, Retriever
 
 logger = logging.getLogger("investedge.rag.routes")
 router = APIRouter(prefix="/api/v2/rag", tags=["Vector RAG v2"])
@@ -43,7 +44,7 @@ class RAGIngestRequest(BaseModel):
 
 
 @router.post("/query", response_model=RAGQueryResponse)
-async def query_rag_endpoint(req: RAGQueryRequest):
+async def query_rag_endpoint(req: RAGQueryRequest) -> Any:
     """
     Semantic similarity search and generative Q&A over financial documents with citations.
     """
@@ -59,7 +60,7 @@ async def query_rag_endpoint(req: RAGQueryRequest):
 async def ingest_documents_endpoint(
     req: Optional[RAGIngestRequest] = None,
     admin: AuthUser = Depends(admin_user)
-):
+) -> Any:
     """
     Ingestion endpoint for populating the pgvector store (runs on the worker).
     Admin only (Supabase app_metadata.role == "admin").
@@ -69,4 +70,4 @@ async def ingest_documents_endpoint(
         return await enqueue("ingest_rag", symbols)
     except Exception as e:
         logger.error(f"Error running document ingestion: {e}")
-        raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Ingestion failed: {e!s}") from None

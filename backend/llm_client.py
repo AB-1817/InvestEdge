@@ -149,10 +149,10 @@ async def chat(
                 break
     except httpx.TimeoutException:
         await _record(trace_id, model, {}, round((time.perf_counter() - t0) * 1000, 2), "error", endpoint, "timeout")
-        raise LLMTimeout()
+        raise LLMTimeout() from None
     except httpx.HTTPError as e:
         await _record(trace_id, model, {}, round((time.perf_counter() - t0) * 1000, 2), "error", endpoint, type(e).__name__)
-        raise LLMUpstreamError("provider unreachable")
+        raise LLMUpstreamError("provider unreachable") from None
 
     latency = round((time.perf_counter() - t0) * 1000, 2)
     assert res is not None

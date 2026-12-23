@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -106,7 +106,7 @@ def candles_to_frame(rows: List[List[Any]], tz: str = "Asia/Kolkata") -> pd.Data
     """rows: [timestamp, o, h, l, c, v, ...] in any order -> normalized daily frame."""
     if not rows:
         return pd.DataFrame(columns=OHLCV_COLUMNS)
-    df = pd.DataFrame([r[:6] for r in rows], columns=["ts"] + OHLCV_COLUMNS)
+    df = pd.DataFrame([r[:6] for r in rows], columns=["ts", *OHLCV_COLUMNS])
     idx = pd.to_datetime(df.pop("ts"), utc=True).dt.tz_convert(tz).dt.tz_localize(None).dt.normalize()
     df.index = pd.DatetimeIndex(idx, name="date")
     df = df.astype(float).sort_index()

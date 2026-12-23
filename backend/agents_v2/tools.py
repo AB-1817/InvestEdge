@@ -12,7 +12,7 @@ Directly wraps existing production functions without duplicating business logic:
 """
 import inspect
 import logging
-from typing import Dict, Any, List, Optional, Callable, Type
+from typing import Any, Callable, Dict, List, Optional, Type, cast
 
 from pydantic import BaseModel, ValidationError
 
@@ -28,7 +28,7 @@ class AgentTool:
         self,
         name: str,
         description: str,
-        func: Callable,
+        func: Callable[..., Any],
         parameters: Dict[str, Any],
         args_model: Optional[Type[BaseModel]] = None,
     ):
@@ -38,7 +38,7 @@ class AgentTool:
         self.func = func
         self.parameters = parameters
 
-    async def execute(self, **kwargs) -> Any:
+    async def execute(self, **kwargs: Any) -> Any:
         """Validates arguments, then executes the wrapped function."""
         if self.args_model is not None:
             try:
@@ -53,7 +53,7 @@ class AgentTool:
             return self.func(**kwargs)
         except Exception as e:
             logger.error(f"Error executing tool '{self.name}': {e}")
-            return {"error": f"Tool execution failed: {str(e)}"}
+            return {"error": f"Tool execution failed: {e!s}"}
 
     def to_schema(self) -> Dict[str, Any]:
         """Returns standard OpenAI / Gemini tool declaration schema."""
@@ -74,8 +74,8 @@ class AgentTool:
 # ─── 1. Technical Chart Tool Wrapper ──────────────────────────────────────────
 
 async def _tool_detect_chart_patterns(symbol: str, period: str = "6mo") -> Dict[str, Any]:
-    from routers.analysis import detect_patterns, PatternReq
-    req = PatternReq(symbol=symbol, period=period)
+    from routers.analysis import PatternReq, detect_patterns
+    req = PatternReq(symbol=symbol, period=cast(Any, period))
     res = await detect_patterns(req)
     # Return concise technical digest to preserve agent token budget
     return {
@@ -92,7 +92,7 @@ async def _tool_detect_chart_patterns(symbol: str, period: str = "6mo") -> Dict[
 # ─── 2. Fundamental Analysis Tool Wrapper ─────────────────────────────────────
 
 async def _tool_fundamental_analysis(symbol: str) -> Dict[str, Any]:
-    from routers.analysis import fundamental_analysis, OppReq
+    from routers.analysis import OppReq, fundamental_analysis
     req = OppReq(symbol=symbol)
     res = await fundamental_analysis(req)
     return {
@@ -148,7 +148,7 @@ async def _tool_news_rag_search(query: str, symbol: Optional[str] = None, k: int
 # ─── 5. Portfolio Analyzer Tool Wrapper ───────────────────────────────────────
 
 async def _tool_analyze_portfolio(holdings: List[Dict[str, Any]]) -> Dict[str, Any]:
-    from routers.analysis import analyze_portfolio, PortfolioReq, Holding
+    from routers.analysis import Holding, PortfolioReq, analyze_portfolio
     parsed_holdings = [
         Holding(
             symbol=h.get("symbol", ""),

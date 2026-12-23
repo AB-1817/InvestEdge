@@ -57,7 +57,7 @@ class FastEmbedProvider(BaseEmbeddingProvider):
         return [v.tolist() for v in self._model.embed(texts)]
 
     def embed_query(self, text: str) -> List[float]:
-        return [v.tolist() for v in self._model.query_embed(text)][0]
+        return [float(x) for x in next(iter(self._model.query_embed(text)))]
 
 
 _provider: Optional[BaseEmbeddingProvider] = None

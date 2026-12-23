@@ -4,8 +4,7 @@ LLM Pricing Table & Cost Estimator for InvestEdge.
 Maintains price rates per 1,000,000 tokens for supported providers (Groq, Google Gemini)
 and calculates USD cost for prompt and completion token counts.
 """
-from typing import Dict, Any, Tuple
-
+from typing import Dict, Tuple
 
 # Pricing per 1,000,000 tokens in USD (input, output)
 MODEL_PRICING_TABLE: Dict[str, Tuple[float, float]] = {

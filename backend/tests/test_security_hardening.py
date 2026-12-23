@@ -8,7 +8,7 @@ Tests:
 - Rate limiting enforcement on v2 routes
 """
 import os
-import pytest
+
 from fastapi.testclient import TestClient
 
 from backend.main import app
@@ -23,14 +23,14 @@ def test_zero_client_key_exposure_in_configs():
     # 1. deploy.yml check
     deploy_yml_path = os.path.join(repo_root, ".github", "workflows", "deploy.yml")
     assert os.path.exists(deploy_yml_path)
-    with open(deploy_yml_path, "r", encoding="utf-8") as f:
+    with open(deploy_yml_path, encoding="utf-8") as f:
         deploy_content = f.read()
     assert "VITE_GROQ_KEY" not in deploy_content, "VITE_GROQ_KEY found in .github/workflows/deploy.yml"
 
     # 2. frontend/.env.example check
     frontend_env_path = os.path.join(repo_root, "frontend", ".env.example")
     assert os.path.exists(frontend_env_path)
-    with open(frontend_env_path, "r", encoding="utf-8") as f:
+    with open(frontend_env_path, encoding="utf-8") as f:
         frontend_env_content = f.read()
     assert "VITE_GROQ_KEY" not in frontend_env_content, "VITE_GROQ_KEY found in frontend/.env.example"
 
@@ -73,7 +73,7 @@ def test_v2_rate_limiting_enforcement(monkeypatch):
     reset_settings_cache()
     set_budget(None)
     import agents_v2.routes
-    
+
     # Mock execute so agent route responds instantly
     async def mock_execute(self, query, symbol=None, holdings=None, max_steps=None):
         from backend.agents_v2.root_agent import AgentQueryResult

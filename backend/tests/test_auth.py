@@ -6,14 +6,13 @@ import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 import auth
 import broker_tokens
 from config import reset_settings_cache
 from main import app
-from testing_auth import TEST_ISS, make_token
+from testing_auth import TEST_ISS, iter_routes, make_token
 
 client = TestClient(app)
 ANON = {"Authorization": ""}
@@ -44,13 +43,13 @@ def test_everything_else_requires_a_token(method, path):
 
 def test_every_registered_route_is_deliberately_classified():
     public = set()
-    for r in app.routes:
-        if isinstance(r, APIRoute):
-            for m in r.methods - {"HEAD", "OPTIONS"}:
-                if auth.classify(r.path, m) == "public":
-                    public.add((m, r.path))
+    for path, methods in iter_routes(app.routes):
+        for m in methods - {"HEAD", "OPTIONS"}:
+            if auth.classify(path, m) == "public":
+                public.add((m, path))
     assert public == {("GET", "/"), ("GET", "/health"), ("GET", "/healthz"), ("GET", "/readyz"),
-                      ("GET", "/api/market/indices"), ("GET", "/api/news")}
+                      ("GET", "/api/market/indices"), ("GET", "/api/news"),
+                      ("GET", "/docs"), ("GET", "/redoc"), ("GET", "/openapi.json")}
 
 
 def test_options_preflight_is_public():

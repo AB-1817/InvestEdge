@@ -1,19 +1,20 @@
 """
 Semantic Retriever with Metadata Filtering, MMR Diversity, and Citation Generation.
 """
-import math
 import logging
+import math
 import re
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
+
 from pydantic import BaseModel, Field
 
 import llm_client
-from disclaimer import DISCLAIMER
 from config import get_settings
+from disclaimer import DISCLAIMER
 
-from .embeddings import get_embedding_provider, BaseEmbeddingProvider
-from .store import PgVectorStore, SearchResult, BaseVectorStore
+from .embeddings import BaseEmbeddingProvider, get_embedding_provider
+from .store import BaseVectorStore, PgVectorStore, SearchResult
 
 logger = logging.getLogger("investedge.rag.retriever")
 
@@ -32,7 +33,7 @@ class Citation(BaseModel):
 
 def cosine_similarity(v1: List[float], v2: List[float]) -> float:
     """Computes cosine similarity between two float vectors."""
-    dot = sum(a * b for a, b in zip(v1, v2))
+    dot = sum(a * b for a, b in zip(v1, v2, strict=True))
     norm1 = math.sqrt(sum(a * a for a in v1))
     norm2 = math.sqrt(sum(b * b for b in v2))
     if norm1 < 1e-9 or norm2 < 1e-9:

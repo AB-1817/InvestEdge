@@ -4,8 +4,7 @@ from typing import Optional
 
 from config import get_settings
 
-from .base import (DataUnavailable, FundamentalsResult, HistoryResult, MarketDataProvider,  # noqa: F401
-                   Quote, SymbolNotFound)
+from .base import DataUnavailable, FundamentalsResult, HistoryResult, MarketDataProvider, Quote, SymbolNotFound  # noqa: F401
 from .cache import build_cache
 from .instruments import master  # noqa: F401
 from .providers_angel import AngelProvider

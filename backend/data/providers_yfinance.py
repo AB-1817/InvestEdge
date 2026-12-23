@@ -3,8 +3,16 @@ import logging
 
 import pandas as pd
 
-from .base import (EarningsDatesResult, FundamentalsResult, HistoryResult, MarketDataProvider, ProviderError, Quote,
-                   SymbolNotFound, utcnow_iso)
+from .base import (
+    EarningsDatesResult,
+    FundamentalsResult,
+    HistoryResult,
+    MarketDataProvider,
+    ProviderError,
+    Quote,
+    SymbolNotFound,
+    utcnow_iso,
+)
 
 logger = logging.getLogger("investedge.data.yfinance")
 

@@ -1,7 +1,9 @@
+from typing import List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
-from typing import List, Dict, Any, Tuple, Optional
-from .models import Trade, PerformanceSummary
+
+from .models import PerformanceSummary, Trade
 
 
 def calculate_cagr(start_value: float, end_value: float, num_days: float) -> Optional[float]:
@@ -10,7 +12,7 @@ def calculate_cagr(start_value: float, end_value: float, num_days: float) -> Opt
         return None
     years = num_days / 365.25
     cagr = ((end_value / start_value) ** (1.0 / years) - 1.0) * 100.0
-    return round(cagr, 2)
+    return float(round(cagr, 2))
 
 
 def calculate_max_drawdown(equity_series: pd.Series) -> Tuple[float, int]:

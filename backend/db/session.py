@@ -2,7 +2,7 @@
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Optional
 
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
@@ -53,7 +53,7 @@ def sync_database_url() -> str:
 def get_engine() -> AsyncEngine:
     global _engine, _sessionmaker
     if _engine is None:
-        kwargs = {}
+        kwargs: dict[str, Any] = {}
         if testing():
             kwargs["poolclass"] = NullPool          # TestClient spins up a fresh event loop per request
         else:

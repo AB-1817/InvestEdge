@@ -1,6 +1,6 @@
 """Account endpoints: profile, LLM budget, broker connections."""
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -28,16 +28,16 @@ class UpstoxCode(BaseModel):
 
 
 def _jwt(request: Request) -> str:
-    return request.scope["state"]["access_token"]
+    return str(request.scope["state"]["access_token"])
 
 
 @router.get("")
-async def me(user: AuthUser = Depends(current_user)):
+async def me(user: AuthUser = Depends(current_user)) -> dict[str, Any]:
     return {"id": user.id, "email": user.email, "role": user.role}
 
 
 @router.get("/budget")
-async def budget(user: AuthUser = Depends(current_user)):
+async def budget(user: AuthUser = Depends(current_user)) -> dict[str, Any]:
     b = get_budget()
     used = b.used(user.id)
     return {"daily_limit": b.limit, "used": max(0, used), "remaining": max(0, b.limit - used),
@@ -45,22 +45,22 @@ async def budget(user: AuthUser = Depends(current_user)):
 
 
 @router.get("/broker")
-async def list_brokers(request: Request, user: AuthUser = Depends(current_user)):
+async def list_brokers(request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
     return {"connections": get_broker_service().connected(user.id, _jwt(request))}
 
 
 @router.put("/broker/{provider}", status_code=204)
-async def save_broker_token(provider: Provider, body: TokenIn, request: Request, user: AuthUser = Depends(current_user)):
+async def save_broker_token(provider: Provider, body: TokenIn, request: Request, user: AuthUser = Depends(current_user)) -> None:
     get_broker_service().save(user.id, provider, body.access_token, body.expires_at, _jwt(request))
 
 
 @router.delete("/broker/{provider}", status_code=204)
-async def disconnect_broker(provider: Provider, request: Request, user: AuthUser = Depends(current_user)):
+async def disconnect_broker(provider: Provider, request: Request, user: AuthUser = Depends(current_user)) -> None:
     get_broker_service().disconnect(user.id, provider, _jwt(request))
 
 
 @router.post("/broker/upstox/exchange", status_code=204)
-async def upstox_exchange(body: UpstoxCode, request: Request, user: AuthUser = Depends(current_user)):
+async def upstox_exchange(body: UpstoxCode, request: Request, user: AuthUser = Depends(current_user)) -> None:
     """Finish Upstox OAuth: swap the authorization code for an access token and store it encrypted."""
     s = get_settings()
     if not (s.upstox_client_id and s.upstox_client_secret and s.upstox_redirect_uri):
@@ -71,7 +71,7 @@ async def upstox_exchange(body: UpstoxCode, request: Request, user: AuthUser = D
                 "code": body.code, "client_id": s.upstox_client_id, "client_secret": s.upstox_client_secret,
                 "redirect_uri": s.upstox_redirect_uri, "grant_type": "authorization_code"})
     except httpx.HTTPError:
-        raise HTTPException(502, "Upstox is unreachable.")
+        raise HTTPException(502, "Upstox is unreachable.") from None
     token = r.json().get("access_token") if r.status_code == 200 else None
     if not token:
         raise HTTPException(400, "Upstox rejected the authorization code.")

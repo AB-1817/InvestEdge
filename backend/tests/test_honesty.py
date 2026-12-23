@@ -3,6 +3,7 @@ import asyncio
 import common
 import main
 from routers import market, news
+from testing_auth import iter_routes
 
 
 def test_cache_has_no_seeded_data():
@@ -35,7 +36,8 @@ def test_unavailable_shape():
 
 
 def test_signals_endpoint_removed():
-    paths = {r.path for r in main.app.routes}
+    paths = {p for p, _ in iter_routes(main.app.routes)}
+    assert "/api/patterns" in paths
     assert "/api/news/signals" not in paths
 
 

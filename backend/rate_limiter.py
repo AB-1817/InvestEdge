@@ -10,7 +10,7 @@ import logging
 import time
 import uuid
 from collections import deque
-from typing import Deque, Dict, Optional, Protocol, Tuple
+from typing import Any, Deque, Dict, Optional, Protocol, Tuple
 
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -99,7 +99,7 @@ class InMemoryStore:
 
 
 class RedisStore:
-    def __init__(self, client):
+    def __init__(self, client: Any) -> None:
         self._r = client
 
     async def hit(self, key: str, limit: int, window: float) -> Tuple[bool, int]:
@@ -172,7 +172,7 @@ def get_identity(request: Request) -> str:
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: Any) -> Any:
         path = request.url.path
         if path in EXEMPT_PATHS or path.startswith("/assets") or request.method == "OPTIONS":
             return await call_next(request)

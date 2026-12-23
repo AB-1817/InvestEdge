@@ -25,6 +25,11 @@ class Settings(BaseSettings):
 
     log_format: str = Field(default="json", pattern="^(json|text)$", alias="LOG_FORMAT")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    sentry_dsn: Optional[str] = Field(default=None, alias="SENTRY_DSN")
+    sentry_traces_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0, alias="SENTRY_TRACES_SAMPLE_RATE")
+    otel_exporter_otlp_endpoint: Optional[str] = Field(default=None, alias="OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+    otel_service_name: str = Field(default="investedge-api", alias="OTEL_SERVICE_NAME")
+    release: Optional[str] = Field(default=None, alias="RELEASE")
 
     # RAG embeddings: local ONNX model; the vector store is fixed at 384 dimensions.
     embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", alias="EMBEDDING_MODEL")

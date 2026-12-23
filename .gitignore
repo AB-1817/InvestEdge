@@ -40,3 +40,6 @@ investedge.db
 backend/data/chroma_db/
 /data/
 evals/results/
+.venv/
+.coverage
+htmlcov/

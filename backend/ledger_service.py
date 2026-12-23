@@ -1,9 +1,9 @@
 import hashlib
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
-from models_ledger import SignalRecordSchema
 from db.ledger_repo import SignalLedgerRepository, normalize_bias
+from models_ledger import SignalRecordSchema
 
 
 def create_deterministic_signal_id(symbol: str, signal_type: str, strategy_name: str, date_str: str) -> str:
@@ -12,7 +12,7 @@ def create_deterministic_signal_id(symbol: str, signal_type: str, strategy_name:
     clean_type = signal_type.lower().replace(" ", "_").strip()
     clean_strat = strategy_name.lower().replace(" ", "_").strip()
     raw_key = f"{clean_sym}_{clean_type}_{clean_strat}_{date_str}_v1.0.0-investedge"
-    digest = hashlib.md5(raw_key.encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.md5(raw_key.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
     return f"sig_{clean_sym}_{clean_type}_{date_str}_{digest}"
 
 
@@ -22,7 +22,7 @@ async def record_investedge_signal(
     strategy_name: str,
     signal_direction: str,
     signal_price: float,
-    market_regime: str = "Sideways Chop",
+    market_regime: str = "Unknown",
     snapshot: Optional[Dict[str, Any]] = None,
     signal_timestamp: Optional[str] = None
 ) -> Optional[str]:

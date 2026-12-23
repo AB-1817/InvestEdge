@@ -8,10 +8,10 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from common import (_ohlcv, flatten_cols, nse, sf)
+from common import _ohlcv, flatten_cols, nse, sf
 from data import get_market_data
-from ledger_service import record_investedge_signal
 from indicators import _atr, _bbands, _ema, _macd, _rsi
+from ledger_service import record_investedge_signal
 from symbols import Symbol, validate_symbol
 
 logger = logging.getLogger("investedge")
@@ -150,29 +150,21 @@ async def detect_patterns(req: PatternReq):
         bear_count = sum(1 for s in signals if s["bias"] == "bearish")
         bias = "bullish" if bull_count > bear_count else ("bearish" if bear_count > bull_count else "neutral")
 
-        backtest_str = None
-        try:
-            from backtesting.engine import get_historical_signal_evidence
-            backtest_str = get_historical_signal_evidence(df, signals)
-        except Exception:
-            pass
-
-        if not backtest_str:
-            oversold_days = df[df["rsi"] < 32].index
-            if len(oversold_days) > 2:
-                wins = 0
-                total_ev = 0
-                for d in oversold_days[:-1]:
-                    pos = df.index.get_loc(d)
-                    if pos + 15 < len(df):
-                        entry_p = df["close"].iloc[pos]
-                        exit_p  = df["close"].iloc[pos + 15]
-                        if exit_p > entry_p:
-                            wins += 1
-                        total_ev += 1
-                if total_ev > 0:
-                    wr = int((wins / total_ev) * 100)
-                    backtest_str = f"RSI Oversold strategy across past 6 months: {wins}/{total_ev} trades profitable (+15 days). Win rate: {wr}%."
+        backtest_str: str | None = None
+        oversold_pos = np.flatnonzero((df["rsi"] < 32).to_numpy())
+        if len(oversold_pos) > 2:
+            wins = 0
+            total_ev = 0
+            for pos in (int(p) for p in oversold_pos[:-1]):
+                if pos + 15 < len(df):
+                    entry_p = df["close"].iloc[pos]
+                    exit_p  = df["close"].iloc[pos + 15]
+                    if exit_p > entry_p:
+                        wins += 1
+                    total_ev += 1
+            if total_ev > 0:
+                wr = int((wins / total_ev) * 100)
+                backtest_str = f"RSI Oversold strategy across past 6 months: {wins}/{total_ev} trades profitable (+15 days). Win rate: {wr}%."
 
         if price_now and bias in ["bullish", "bearish"]:
             try:
@@ -223,7 +215,7 @@ async def detect_patterns(req: PatternReq):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(500, f"Error analyzing {ticker}: {str(e)}")
+        raise HTTPException(500, f"Error analyzing {ticker}: {e!s}") from None
 
 # ─── 2. Fundamental Opportunity Scanner (Module 3) ───────────────────────────
 
@@ -352,7 +344,7 @@ async def fundamental_analysis(req: OppReq):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(500, f"Error fetching fundamentals for {ticker}: {str(e)}")
+        raise HTTPException(500, f"Error fetching fundamentals for {ticker}: {e!s}") from None
 
 # ─── 3. Portfolio Multi-Holding Analyzer (Module 4) ───────────────────────────
 
@@ -392,8 +384,8 @@ def _fetch_single_portfolio_holding(h: Holding) -> dict:
 
         invested = round(h.qty * h.avg_cost, 2)
         current  = round(h.qty * cur_p, 2) if cur_p else None
-        pnl      = round(current - invested, 2) if current else None
-        pnl_pct  = round((pnl / invested * 100) if invested else 0, 2)
+        pnl      = round(current - invested, 2) if current is not None else None
+        pnl_pct  = round((pnl / invested * 100) if (invested and pnl is not None) else 0, 2)
 
         signal, reason = "hold", "No strong signal"
         if rsi_v:
@@ -477,7 +469,7 @@ async def portfolio_doctor(req: PortfolioReq):
         data = await get_contextual_advice(req.holdings)
         return data
     except Exception as e:
-        raise HTTPException(500, f"Portfolio Doctor error: {str(e)}")
+        raise HTTPException(500, f"Portfolio Doctor error: {e!s}") from None
 
 @router.get("/api/orchestrate/explain/{symbol}")
 async def orchestrate_explain(symbol: str):
@@ -485,5 +477,5 @@ async def orchestrate_explain(symbol: str):
         data = await get_stock_explanation(validate_symbol(symbol))
         return data
     except Exception as e:
-        raise HTTPException(500, f"Multi-Agent Orchestration error for {symbol}: {str(e)}")
+        raise HTTPException(500, f"Multi-Agent Orchestration error for {symbol}: {e!s}") from None
 

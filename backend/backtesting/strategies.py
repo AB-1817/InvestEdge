@@ -1,9 +1,10 @@
-import pandas as pd
-import numpy as np
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional
-from .models import StrategyParams
+from typing import Callable, Optional
 
+import numpy as np
+import pandas as pd
+
+from .models import StrategyParams
 
 # ─── Technical Helpers (pure pandas/numpy) ───────────────────────────────────
 
@@ -149,7 +150,7 @@ class InvestEdgeCompositeStrategy(AbstractStrategy):
 
 # ─── Strategy Factory ─────────────────────────────────────────────────────────
 
-STRATEGY_MAP = {
+STRATEGY_MAP: dict[str, Callable[[Optional[StrategyParams]], AbstractStrategy]] = {
     "rsi_reversion": RSIStrategy,
     "golden_cross": GoldenCrossStrategy,
     "macd_crossover": MACDCrossoverStrategy,
@@ -158,7 +159,6 @@ STRATEGY_MAP = {
 }
 
 
-function_get_strategy = None  # Helper type annotation placeholder
 
 
 def get_strategy(strategy_name: str, params: Optional[StrategyParams] = None) -> AbstractStrategy:

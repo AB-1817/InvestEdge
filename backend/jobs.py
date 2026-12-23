@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import Any, Dict, Optional
 
-from arq import cron, create_pool
+from arq import create_pool, cron
 from arq.connections import ArqRedis, RedisSettings
 
 from config import get_settings
@@ -19,7 +19,7 @@ async def evaluate_outcomes(ctx: Dict[str, Any]) -> Dict[str, Any]:
     return await evaluate_pending_signals()
 
 
-async def ingest_rag(ctx: Dict[str, Any], symbols: Optional[list] = None) -> Dict[str, Any]:
+async def ingest_rag(ctx: Dict[str, Any], symbols: Optional[list[str]] = None) -> Dict[str, Any]:
     from rag.ingest import run_full_ingestion
     return await asyncio.to_thread(run_full_ingestion, symbols)
 

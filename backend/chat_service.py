@@ -9,15 +9,15 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+import llm_client
 from auth import AuthUser, current_user
 from config import get_settings
 from db.conversation_repo import ConversationRepository
-import llm_client
 from llm_budget import get_budget
 from tool_args import ChartArgs, FundamentalArgs, PortfolioArgs
 
@@ -134,15 +134,15 @@ async def _run_tool(name: str, raw_args: str) -> Dict[str, Any]:
 
     try:
         if name == "analyze_chart_patterns":
-            a = ChartArgs(**args)
-            return await main.detect_patterns(main.PatternReq(symbol=a.symbol, period=a.period))
+            chart = ChartArgs(**args)
+            return cast(dict[str, Any], await main.detect_patterns(main.PatternReq(symbol=chart.symbol, period=chart.period)))
         if name == "get_fundamental_opportunity":
-            a = FundamentalArgs(**args)
-            return await main.fundamental_analysis(main.OppReq(symbol=a.symbol))
+            fund = FundamentalArgs(**args)
+            return cast(dict[str, Any], await main.fundamental_analysis(main.OppReq(symbol=fund.symbol)))
         if name == "analyze_portfolio":
-            a = PortfolioArgs(**args)
-            holdings = [main.Holding(symbol=h.symbol, qty=h.qty, avg_cost=h.avg_cost) for h in a.holdings]
-            return await main.analyze_portfolio(main.PortfolioReq(holdings=holdings))
+            pf = PortfolioArgs(**args)
+            holdings = [main.Holding(symbol=h.symbol, qty=h.qty, avg_cost=h.avg_cost) for h in pf.holdings]
+            return cast(dict[str, Any], await main.analyze_portfolio(main.PortfolioReq(holdings=holdings)))
     except ValidationError as e:
         first = e.errors()[0]
         return {"error": f"Invalid arguments for {name}: {'.'.join(str(x) for x in first['loc'])}: {first['msg']}"}
@@ -161,7 +161,7 @@ def _for_llm(result: Dict[str, Any]) -> str:
 
 
 @router.post("/chat")
-async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(current_user)):
+async def chat(req: ChatRequest, request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
     get_server_groq_key()
     cid = req.conversation_id or uuid.uuid4().hex
     trace_id = f"trace_{uuid.uuid4().hex[:16]}"

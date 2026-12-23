@@ -3,16 +3,16 @@ Comprehensive Unit & Integration Tests for Vector RAG (Phase 2).
 Tests chunking, metadata filtering, fake embedding provider, MMR reranking,
 citations, and API v2 routes with mocked external services.
 """
-import os
+from unittest.mock import AsyncMock, patch
+
 import pytest
-from unittest.mock import patch, AsyncMock
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from backend.rag.ingest import IngestionEngine, chunk_text
+from backend.rag.retriever import Retriever
+from backend.rag.store import Document, PgVectorStore
 from testing_embeddings import HashEmbeddingProvider
-from backend.rag.store import PgVectorStore, Document
-from backend.rag.ingest import chunk_text, IngestionEngine
-from backend.rag.retriever import Retriever, Citation, mmr_rerank
 
 client = TestClient(app)
 
@@ -281,8 +281,9 @@ def test_store_rejects_wrong_dimension():
 
 
 def test_store_is_unavailable_without_postgres(monkeypatch):
-    from config import reset_settings_cache
     from fastapi import HTTPException
+
+    from config import reset_settings_cache
     monkeypatch.setenv("DATABASE_URL", "sqlite:///dev.db")
     reset_settings_cache()
     with pytest.raises(HTTPException) as e:

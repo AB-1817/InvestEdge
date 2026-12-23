@@ -1,10 +1,11 @@
 """InvestEdge API: app assembly (middleware, lifespan, routers). Endpoint code lives in routers/."""
 import asyncio
+import logging
 import os
 import sys
-import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone  # noqa: F401
+from typing import Any, AsyncIterator
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -18,10 +19,10 @@ from auth import AuthMiddleware  # noqa: E402
 from backtesting.routes import router as backtest_router  # noqa: E402
 from chat_service import router as chat_router  # noqa: E402
 from config import get_settings, testing, validate_for_startup  # noqa: E402
-from data import DataUnavailable  # noqa: E402
-from data import master as instrument_master  # noqa: E402
-from db import dispose_engine  # noqa: E402
+from data.base import DataUnavailable  # noqa: E402
+from data.instruments import master as instrument_master  # noqa: E402
 from db.bootstrap import ensure_schema  # noqa: E402
+from db.session import dispose_engine  # noqa: E402
 from logging_setup import RequestContextMiddleware, configure_logging, request_id_var  # noqa: E402
 from observability.routes import router as metrics_router  # noqa: E402
 from rag.embeddings import get_embedding_provider  # noqa: E402
@@ -31,13 +32,14 @@ from routers import analysis, health, market, news  # noqa: E402
 from routes_me import router as me_router  # noqa: E402
 from routes_track_record import router as track_record_router  # noqa: E402
 from security import BodySizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
+from telemetry import init_telemetry  # noqa: E402
 
 if not testing() and "pytest" not in sys.modules:
     configure_logging(get_settings().log_format, get_settings().log_level)
 logger = logging.getLogger("investedge")
 
 
-def get_cors_origins() -> list:
+def get_cors_origins() -> list[str]:
     raw_env = os.getenv("CORS_ORIGINS", "").strip()
     if raw_env:
         origins = [o.strip() for o in raw_env.replace(";", ",").split(",") if o.strip()]
@@ -77,7 +79,7 @@ async def _refresh_master_daily() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if not testing():
         validate_for_startup()
         await ensure_schema(get_settings().is_production)
@@ -107,7 +109,7 @@ async def _warmup_background() -> None:
 
 
 @app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
+async def global_exception_handler(request: Request, exc: Exception) -> Any:
     if isinstance(exc, HTTPException):
         return JSONResponse(
             status_code=exc.status_code,
@@ -145,12 +147,14 @@ for _router in (health.router, backtest_router, chat_router, me_router, track_re
                 agents_v2_router, metrics_router, analysis.router, market.router, news.router):
     app.include_router(_router)
 
+init_telemetry(app)
+
 
 @app.exception_handler(DataUnavailable)
-async def _data_unavailable_handler(request: Request, exc: DataUnavailable):
+async def _data_unavailable_handler(request: Request, exc: DataUnavailable) -> Any:
     return JSONResponse(status_code=503, content=exc.to_payload())
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8000)  # noqa: S104 - container entrypoint

@@ -6,7 +6,7 @@ not just this code. Tokens are never returned by any API; only the provider list
 """
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Protocol
+from typing import Any, Dict, List, Optional, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -44,18 +44,18 @@ class MemoryBrokerStore:
     """Development/test store. Not durable."""
 
     def __init__(self) -> None:
-        self._d: Dict[tuple, Row] = {}
+        self._d: Dict[tuple[str, str], Row] = {}
 
-    def upsert(self, user_id, provider, ciphertext, expires_at, user_jwt):
+    def upsert(self, user_id: Any, provider: Any, ciphertext: Any, expires_at: Any, user_jwt: Any) -> None:
         self._d[(user_id, provider)] = Row(provider=provider, token_ciphertext=ciphertext, expires_at=expires_at)
 
-    def get(self, user_id, provider, user_jwt):
+    def get(self, user_id: Any, provider: Any, user_jwt: Any) -> Any:
         return self._d.get((user_id, provider))
 
-    def list(self, user_id, user_jwt):
+    def list(self, user_id: Any, user_jwt: Any) -> Any:
         return [r for (u, _), r in self._d.items() if u == user_id]
 
-    def delete(self, user_id, provider, user_jwt):
+    def delete(self, user_id: Any, provider: Any, user_jwt: Any) -> None:
         self._d.pop((user_id, provider), None)
 
 
@@ -65,7 +65,7 @@ class SupabaseBrokerStore:
         self._anon = anon_key
         self._c = client or httpx.Client(timeout=10)
 
-    def _h(self, jwt_: str, extra: Optional[dict] = None) -> dict:
+    def _h(self, jwt_: str, extra: Optional[dict[str, str]] = None) -> dict[str, str]:
         h = {"apikey": self._anon, "Authorization": f"Bearer {jwt_}", "Content-Type": "application/json"}
         return {**h, **(extra or {})}
 
@@ -75,23 +75,23 @@ class SupabaseBrokerStore:
             raise HTTPException(502, "Token storage unavailable")
         return r
 
-    def upsert(self, user_id, provider, ciphertext, expires_at, user_jwt):
+    def upsert(self, user_id: Any, provider: Any, ciphertext: Any, expires_at: Any, user_jwt: Any) -> None:
         self._check(self._c.post(self._base, params={"on_conflict": "user_id,provider"},
                                  headers=self._h(user_jwt, {"Prefer": "resolution=merge-duplicates"}),
                                  json={"user_id": user_id, "provider": provider,
                                        "token_ciphertext": ciphertext, "expires_at": expires_at}))
 
-    def get(self, user_id, provider, user_jwt):
+    def get(self, user_id: Any, provider: Any, user_jwt: Any) -> Any:
         rows = self._check(self._c.get(self._base, headers=self._h(user_jwt), params={
             "user_id": f"eq.{user_id}", "provider": f"eq.{provider}", "select": "provider,token_ciphertext,expires_at"})).json()
         return Row(rows[0]) if rows else None
 
-    def list(self, user_id, user_jwt):
+    def list(self, user_id: Any, user_jwt: Any) -> Any:
         rows = self._check(self._c.get(self._base, headers=self._h(user_jwt), params={
             "user_id": f"eq.{user_id}", "select": "provider,token_ciphertext,expires_at"})).json()
         return [Row(r) for r in rows]
 
-    def delete(self, user_id, provider, user_jwt):
+    def delete(self, user_id: Any, provider: Any, user_jwt: Any) -> None:
         self._check(self._c.delete(self._base, headers=self._h(user_jwt), params={
             "user_id": f"eq.{user_id}", "provider": f"eq.{provider}"}))
 
@@ -121,7 +121,7 @@ class BrokerTokenService:
             logger.error("Could not decrypt a stored broker token (key rotated?)")
             return None
 
-    def connected(self, user_id: str, user_jwt: str) -> List[dict]:
+    def connected(self, user_id: str, user_jwt: str) -> List[dict[str, Any]]:
         now = datetime.now(timezone.utc)
         out = []
         for r in self.store.list(user_id, user_jwt):

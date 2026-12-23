@@ -1,9 +1,6 @@
-import pytest
-import pandas as pd
-import numpy as np
 
-from backend.backtesting.models import BacktestRequest, StrategyParams
 from backend.backtesting.engine import run_backtest
+from backend.backtesting.models import BacktestRequest
 
 
 def test_next_open_execution_bias_protection():

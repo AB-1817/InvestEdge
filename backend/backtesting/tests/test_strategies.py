@@ -1,11 +1,12 @@
-import pytest
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from backend.backtesting.strategies import (
-    RSIStrategy, GoldenCrossStrategy, MACDCrossoverStrategy,
-    BollingerReversionStrategy, InvestEdgeCompositeStrategy,
-    StrategyParams
+    GoldenCrossStrategy,
+    InvestEdgeCompositeStrategy,
+    MACDCrossoverStrategy,
+    RSIStrategy,
+    StrategyParams,
 )
 
 

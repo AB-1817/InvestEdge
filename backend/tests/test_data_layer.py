@@ -9,8 +9,7 @@ from fastapi.testclient import TestClient
 
 import symbols
 from data import build_service, set_market_data
-from data.base import (DataUnavailable, HistoryResult, MarketDataProvider, NotSupported, ProviderError,
-                       SymbolNotFound)
+from data.base import DataUnavailable, HistoryResult, MarketDataProvider, NotSupported, ProviderError, SymbolNotFound
 from data.breaker import CircuitBreaker
 from data.cache import MemoryCache, RedisCache
 from data.instruments import InstrumentMaster
@@ -334,7 +333,6 @@ def test_earnings_predictor_runs_end_to_end(monkeypatch):
 ])
 def test_data_backed_routes_smoke(monkeypatch, method, path, body):
     import common
-    from routers import market
 
     async def no_llm(*a, **k):
         return ""

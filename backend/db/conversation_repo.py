@@ -1,8 +1,8 @@
 """Per-user chat history. Ownership is enforced here: another user's id is indistinguishable from unknown."""
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from db.models import Conversation, Message
@@ -42,13 +42,13 @@ class ConversationRepository:
                 return False
             for m in messages:
                 s.add(Message(conversation_id=conversation_id, role=m["role"], content=m["content"]))
-            await s.execute(Conversation.__table__.update().where(Conversation.id == conversation_id)
+            await s.execute(update(Conversation).where(Conversation.id == conversation_id)
                             .values(updated_at=datetime.now(timezone.utc)))
             await ConversationRepository._trim(s, user_id)
         return True
 
     @staticmethod
-    async def _trim(s, user_id: str) -> None:
+    async def _trim(s: Any, user_id: str) -> None:
         n = (await s.execute(select(func.count()).select_from(Conversation)
                              .where(Conversation.user_id == user_id))).scalar_one()
         if n > MAX_CONVERSATIONS_PER_USER:

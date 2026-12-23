@@ -6,8 +6,9 @@ Maintains per-session conversation history with strict boundaries:
 - Token budget enforcement (max_tokens_budget)
 - Rolling window truncation and context condensation to prevent unbounded context growth.
 """
-from typing import Dict, List, Optional, Any
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -59,7 +60,7 @@ class ConversationSession:
         msg_tokens = sum(m.estimated_tokens for m in self.messages)
         return sys_tokens + summary_tokens + msg_tokens
 
-    def _enforce_bounds(self):
+    def _enforce_bounds(self) -> None:
         """
         Truncates or summarizes older turns when message count or token budget is exceeded.
         Guarantees that history remains strictly bounded.
@@ -81,9 +82,9 @@ class ConversationSession:
         # 2. Token budget check
         while self.messages and self._calculate_total_tokens() > self.max_tokens_budget:
             # Drop oldest message until budget fits
-            evicted = self.messages.pop(0)
-            if evicted.role == "user" and not self.context_summary:
-                self.context_summary = f"Earlier query: {evicted.content[:80]}..."
+            dropped = self.messages.pop(0)
+            if dropped.role == "user" and not self.context_summary:
+                self.context_summary = f"Earlier query: {dropped.content[:80]}..."
 
     def get_messages_for_llm(self) -> List[Dict[str, str]]:
         """
@@ -105,7 +106,7 @@ class ConversationSession:
 
         return out
 
-    def clear(self):
+    def clear(self) -> None:
         self.messages.clear()
         self.context_summary = None
         self.updated_at = datetime.now(timezone.utc).isoformat()
@@ -132,7 +133,7 @@ class SessionStateManager:
             )
         return self._sessions[session_id]
 
-    def add_turn(self, session_id: str, user_content: str, assistant_content: str):
+    def add_turn(self, session_id: str, user_content: str, assistant_content: str) -> None:
         session = self.get_or_create_session(session_id)
         session.add_message("user", user_content)
         session.add_message("assistant", assistant_content)
@@ -141,7 +142,7 @@ class SessionStateManager:
         session = self.get_or_create_session(session_id)
         return session.get_messages_for_llm()
 
-    def clear(self, session_id: str):
+    def clear(self, session_id: str) -> None:
         if session_id in self._sessions:
             self._sessions[session_id].clear()
 

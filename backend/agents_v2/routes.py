@@ -2,11 +2,12 @@
 FastAPI Routes for Multi-Agent System v2 (/api/v2/agent).
 """
 import logging
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .root_agent import RootAgent, AgentQueryResult
+from .root_agent import AgentQueryResult, RootAgent
 
 logger = logging.getLogger("investedge.agents.routes")
 router = APIRouter(prefix="/api/v2/agent", tags=["Multi-Agent System v2"])
@@ -23,7 +24,7 @@ class AgentQueryRequest(BaseModel):
 
 
 @router.post("/query", response_model=AgentQueryResult)
-async def query_multi_agent(req: AgentQueryRequest):
+async def query_multi_agent(req: AgentQueryRequest) -> Any:
     """
     Hierarchical multi-agent query endpoint.
     Delegates user query across specialized subagents with ReAct tool loops,

@@ -3,17 +3,18 @@ Comprehensive Unit & Integration Tests for Multi-Agent System v2 (Phase 6).
 Tests: tool wrappers, hierarchical routing, ReAct tool loop, max-step guard,
 critic reflection revision of unsupported claims, and /api/v2/agent/query route.
 """
+from unittest.mock import AsyncMock, patch
+
 import pytest
-from unittest.mock import patch, AsyncMock
 from fastapi.testclient import TestClient
 
-from backend.main import app
-from backend.agents_v2.tools import ALL_TOOLS, get_tool_definitions
-from backend.agents_v2.root_agent import RootAgent
-from backend.agents_v2.subagents import TechnicalAgent, AgentStep
-from backend.agents_v2.reflection import CriticReflectionEngine, ReflectionResult
-from llm_client import LLMResponse, LLMToolCall
 import llm_client
+from backend.agents_v2.reflection import CriticReflectionEngine, ReflectionResult
+from backend.agents_v2.root_agent import RootAgent
+from backend.agents_v2.subagents import TechnicalAgent
+from backend.agents_v2.tools import ALL_TOOLS
+from backend.main import app
+from llm_client import LLMResponse, LLMToolCall
 
 client = TestClient(app)
 
@@ -239,7 +240,7 @@ async def test_subagent_rejects_tool_outside_its_allowlist(monkeypatch):
         if not any(m["role"] == "tool" for m in messages):
             return LLMResponse(content="", model="m", tool_calls=[LLMToolCall(id="c", name="analyze_portfolio", arguments={})],
                                raw_message={"role": "assistant", "content": None, "tool_calls": []})
-        assert "not available" in [m for m in messages if m["role"] == "tool"][0]["content"]
+        assert "not available" in next(m for m in messages if m["role"] == "tool")["content"]
         return LLMResponse(content="done", model="m")
     from backend.agents_v2.subagents import MarketDataAgent
     monkeypatch.setattr(llm_client, "chat", fake)

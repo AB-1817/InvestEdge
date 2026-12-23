@@ -1,14 +1,25 @@
 """Upstox v2 REST adapter (primary). Requires a daily OAuth access token in UPSTOX_ACCESS_TOKEN."""
 import logging
 from datetime import timedelta
-from typing import Optional
+from typing import Any, Optional, cast
 from urllib.parse import quote as urlquote
 
 import httpx
 
-from .base import (HistoryResult, MarketDataProvider, ProviderError, ProviderNotConfigured, Quote,
-                   SymbolNotFound, candles_to_frame, period_to_days, utcnow, utcnow_iso)
-from .instruments import InstrumentMaster, master as default_master
+from .base import (
+    HistoryResult,
+    MarketDataProvider,
+    ProviderError,
+    ProviderNotConfigured,
+    Quote,
+    SymbolNotFound,
+    candles_to_frame,
+    period_to_days,
+    utcnow,
+    utcnow_iso,
+)
+from .instruments import InstrumentMaster
+from .instruments import master as default_master
 
 logger = logging.getLogger("investedge.data.upstox")
 BASE = "https://api.upstox.com/v2"
@@ -27,7 +38,7 @@ class UpstoxProvider(MarketDataProvider):
     def configured(self) -> bool:
         return bool(self._token)
 
-    def _get(self, path: str, params: Optional[dict] = None) -> dict:
+    def _get(self, path: str, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         if not self._token:
             raise ProviderNotConfigured("UPSTOX_ACCESS_TOKEN not set")
         try:
@@ -44,7 +55,7 @@ class UpstoxProvider(MarketDataProvider):
         if r.status_code >= 400:
             raise SymbolNotFound(f"upstox HTTP {r.status_code}")
         try:
-            return r.json()
+            return cast(dict[str, Any], r.json())
         except ValueError as e:
             raise ProviderError("upstox returned invalid JSON") from e
 

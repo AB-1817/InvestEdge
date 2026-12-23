@@ -6,9 +6,10 @@ DATABASE_URL as the async app engine.
 """
 import json
 import logging
-from datetime import datetime
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional
+from datetime import datetime
+from typing import Any, Dict, List, NoReturn, Optional
+
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
@@ -88,14 +89,14 @@ def _parse_ts(v: Any) -> Optional[datetime]:
 class PgVectorStore(BaseVectorStore):
     """Cosine-distance search over public.rag_chunks (pgvector, HNSW index created by the migration)."""
 
-    def __init__(self, engine=None):
+    def __init__(self, engine: Any=None) -> None:
         if engine is None:
             if not is_postgres():
                 raise VectorStoreUnavailable("RAG needs Postgres with pgvector; set DATABASE_URL")
             engine = create_engine(sync_database_url(), pool_pre_ping=True)
         self._engine = engine
 
-    def _guard(self, e: DBAPIError):
+    def _guard(self, e: DBAPIError) -> NoReturn:
         logger.error("pgvector error: %s", e.orig)
         raise VectorStoreUnavailable("database error (is the schema migrated and pgvector installed?)") from e
 
@@ -108,7 +109,7 @@ class PgVectorStore(BaseVectorStore):
             if len(e) != EMBED_DIM:
                 raise ValueError(f"embedding has {len(e)} dimensions; the store is fixed at {EMBED_DIM}")
         rows = []
-        for d, e in zip(documents, embeddings):
+        for d, e in zip(documents, embeddings, strict=True):
             m = dict(d.metadata)
             extra = {k: v for k, v in m.items() if k not in COLUMN_FIELDS and v is not None}
             rows.append({"id": d.id, "symbol": m.get("symbol"), "doc_type": m.get("doc_type"), "source": m.get("source"),
@@ -142,7 +143,7 @@ class PgVectorStore(BaseVectorStore):
                 where.append(f"extra ->> :k{i} = :f{i}")
                 params[f"k{i}"] = key
             params[f"f{i}"] = str(val)
-        sql = ("SELECT id, text, symbol, doc_type, source, title, url, published_at, extra, "
+        sql = ("SELECT id, text, symbol, doc_type, source, title, url, published_at, extra, "  # noqa: S608 - only allow-listed column names are interpolated; values are bound
                "1 - (embedding <=> CAST(:q AS vector)) AS score FROM rag_chunks "
                + ("WHERE " + " AND ".join(where) + " " if where else "")
                + "ORDER BY embedding <=> CAST(:q AS vector) LIMIT :k")

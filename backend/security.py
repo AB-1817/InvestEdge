@@ -1,6 +1,6 @@
 """Security middleware: response headers and request body size limit."""
 import json
-from typing import Dict
+from typing import Any, Dict
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -20,12 +20,12 @@ class SecurityHeadersMiddleware:
     def __init__(self, app: ASGIApp):
         self.app = app
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> Any:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         is_docs = scope["path"].startswith(_DOC_PATHS)
 
-        async def send_wrapper(message: Message):
+        async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = message.setdefault("headers", [])
                 present = {k.lower() for k, _ in headers}
@@ -46,7 +46,7 @@ class BodySizeLimitMiddleware:
         self.app = app
         self.max_bytes = max_bytes
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> Any:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 
@@ -73,7 +73,7 @@ class BodySizeLimitMiddleware:
                     return {"type": "http.request", "body": b"", "more_body": False}
             return message
 
-        async def send_wrapper(message: Message):
+        async def send_wrapper(message: Message) -> Any:
             nonlocal response_started
             if too_large and not response_started:
                 response_started = True
@@ -86,7 +86,7 @@ class BodySizeLimitMiddleware:
 
         await self.app(scope, limited_receive, send_wrapper)
 
-    async def _reject(self, send: Send, status: int = 413):
+    async def _reject(self, send: Send, status: int = 413) -> None:
         detail = "Request body too large." if status == 413 else "Invalid Content-Length."
         body = json.dumps({"detail": detail}).encode()
         await send({

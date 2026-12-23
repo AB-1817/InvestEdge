@@ -1,10 +1,10 @@
-import pandas as pd
+from typing import List
+
 import numpy as np
+import pandas as pd
 from fastapi import HTTPException
 
 from data import get_market_data
-from typing import Dict, Any, List
-
 from models_ledger import EarningsEventStudyItem, EarningsEventStudyResponse
 
 
@@ -128,6 +128,6 @@ def get_earnings_event_study(symbol: str) -> EarningsEventStudyResponse:
             avg_post_15d_return_pct=0.0,
             positive_event_pct=0.0,
             event_history=[],
-            disclosure=f"Event study data limited for {symbol}: {str(e)}",
+            disclosure=f"Event study data limited for {symbol}: {e!s}",
             classification="DATA LIMITED / UNVERIFIED"
         )

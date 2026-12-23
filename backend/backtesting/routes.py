@@ -1,15 +1,15 @@
-from fastapi import APIRouter, HTTPException
-from typing import Dict, Any, List
+from typing import Any, Dict
 
+from fastapi import APIRouter, HTTPException
+
+from .engine import get_historical_signal_evidence, run_backtest
 from .models import BacktestRequest, BacktestResult, SignalEvidenceRequest, SignalEvidenceResponse
-from .engine import run_backtest, get_historical_signal_evidence
-from .strategies import STRATEGY_MAP
 
 router = APIRouter(prefix="/api/backtest", tags=["Backtesting Engine"])
 
 
 @router.post("/run", response_model=BacktestResult)
-async def api_run_backtest(req: BacktestRequest):
+async def api_run_backtest(req: BacktestRequest) -> Any:
     """
     Executes a deterministic historical simulation for a stock and strategy.
     Returns executive summary metrics, daily equity curve, and trade-by-trade log.
@@ -17,9 +17,9 @@ async def api_run_backtest(req: BacktestRequest):
     try:
         return run_backtest(req)
     except ValueError as ve:
-        raise HTTPException(status_code=400, detail=str(ve))
+        raise HTTPException(status_code=400, detail=str(ve)) from None
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Backtest execution error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Backtest execution error: {e!s}") from None
 
 
 @router.get("/strategies")
@@ -64,11 +64,11 @@ async def list_strategies() -> Dict[str, Any]:
 
 
 @router.post("/signal-evidence", response_model=SignalEvidenceResponse)
-async def api_signal_evidence(req: SignalEvidenceRequest):
+async def api_signal_evidence(req: SignalEvidenceRequest) -> Any:
     """
     Computes quick statistical evidence for live signal views (e.g. Chart Intelligence).
     """
     try:
         return get_historical_signal_evidence(req.symbol, req.signal_type, req.period)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from None

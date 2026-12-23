@@ -1,8 +1,7 @@
-import pandas as pd
-import numpy as np
-from datetime import datetime, timedelta
-from typing import Optional, Tuple, Dict
 import time
+from typing import Dict, Optional, Tuple
+
+import pandas as pd
 
 # ─── In-Memory TTL Cache ──────────────────────────────────────────────────────
 _DATA_CACHE: Dict[str, Tuple[float, pd.DataFrame]] = {}
@@ -49,7 +48,7 @@ def fetch_historical_ohlcv(symbol: str, period: str = "3y", force_refresh: bool 
             raise ValueError(f"Insufficient historical data returned for {ticker} (period: {period}).")
 
         df = _flatten_cols(raw.copy())
-        
+
         # Data Quality Validation & Cleaning
         # Drop rows where close is missing or non-positive
         df = df[df["close"].notna() & (df["close"] > 0)].copy()
@@ -69,7 +68,7 @@ def fetch_historical_ohlcv(symbol: str, period: str = "3y", force_refresh: bool 
         _DATA_CACHE[cache_key] = (now, df)
         return df.copy()
     except Exception as e:
-        raise ValueError(f"Failed to fetch market data for {symbol}: {str(e)}")
+        raise ValueError(f"Failed to fetch market data for {symbol}: {e!s}") from None
 
 
 def validate_ohlcv_data(df: pd.DataFrame, min_bars: int = 30) -> Tuple[bool, Optional[str]]:

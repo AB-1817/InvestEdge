@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 import chat_service
 from config import Settings, reset_settings_cache, validate_for_startup
 from main import app
-from rate_limiter import InMemoryStore, RedisStore, get_client_ip, limiter, match_tier
+from rate_limiter import InMemoryStore, RedisStore, get_client_ip, match_tier
 
 client = TestClient(app)
 
@@ -67,7 +67,7 @@ def test_chat_server_owns_payload_and_validates_tool_args(monkeypatch):
     assert first["max_tokens"] <= 1024
     assert {t["function"]["name"] for t in first["tools"]} == {
         "analyze_chart_patterns", "get_fundamental_opportunity", "analyze_portfolio"}
-    tool_msg = [m for m in captured[1]["messages"] if m["role"] == "tool"][0]
+    tool_msg = next(m for m in captured[1]["messages"] if m["role"] == "tool")
     assert tool_msg["tool_call_id"] == "c1"
     assert "Invalid arguments" in tool_msg["content"]
 

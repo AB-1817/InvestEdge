@@ -51,7 +51,8 @@ async def record_llm_call(
             s.add(LLMCall(**record))
     except Exception:
         logger.exception("Failed to record LLM call telemetry")
-    return {**record, "created_at": record["created_at"].isoformat()}
+    created_at = datetime.now(timezone.utc)
+    return {**record, "created_at": created_at.isoformat()}
 
 
 def _empty_summary(hours: int) -> Dict[str, Any]:

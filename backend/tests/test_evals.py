@@ -2,8 +2,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from evals import metrics as M
 from evals.run import gate
 

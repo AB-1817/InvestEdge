@@ -15,7 +15,7 @@ from typing import List, Sequence, Tuple
 def brier_score(predicted: Sequence[float], outcomes: Sequence[int]) -> float:
     if len(predicted) != len(outcomes) or not predicted:
         raise ValueError("predicted and outcomes must be equal-length and non-empty")
-    return sum((p - o) ** 2 for p, o in zip(predicted, outcomes)) / len(predicted)
+    return sum((p - o) ** 2 for p, o in zip(predicted, outcomes, strict=True)) / len(predicted)
 
 
 def reliability_bins(
@@ -25,7 +25,7 @@ def reliability_bins(
     if len(predicted) != len(outcomes):
         raise ValueError("predicted and outcomes must be equal-length")
     bins: List[List[Tuple[float, int]]] = [[] for _ in range(n_bins)]
-    for p, o in zip(predicted, outcomes):
+    for p, o in zip(predicted, outcomes, strict=True):
         bins[min(int(p * n_bins), n_bins - 1)].append((p, o))
     return [
         (sum(p for p, _ in b) / len(b), sum(o for _, o in b) / len(b), len(b))

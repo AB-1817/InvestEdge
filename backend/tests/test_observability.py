@@ -10,28 +10,19 @@ Tests:
 - Observability API endpoints (/api/v2/metrics/llm, /api/v2/metrics/llm/recent)
 - Tracer fallback handling
 """
-import pytest
+import asyncio as _asyncio
 import uuid
+
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.observability.pricing import calculate_llm_cost, MODEL_PRICING_TABLE
-from backend.observability.metrics import (
-    record_llm_call,
-    get_metrics_summary,
-    get_recent_calls,
-)
+from backend.observability.pricing import calculate_llm_cost
 from backend.observability.session import (
-    estimate_tokens,
     ConversationSession,
-    SessionStateManager,
 )
-from backend.observability.tracer import get_tracer, NullTrace
-
-from testing_auth import make_token  # noqa: E402
-
-import asyncio as _asyncio
+from backend.observability.tracer import get_tracer
 from observability import metrics as _metrics
+from testing_auth import make_token
 
 
 def record_llm_call(*a, **k):
@@ -78,7 +69,7 @@ def test_pricing_table_and_cost_estimation():
 def test_llm_record_creation_and_tokens_per_sec():
     """Verifies that record_llm_call persists accurate telemetry and throughput math."""
     test_trace = f"trace_test_{uuid.uuid4().hex[:8]}"
-    
+
     # 500 completion tokens generated in 2000 ms (2.0s) -> 250.0 tokens/sec
     record = record_llm_call(
         trace_id=test_trace,
@@ -113,7 +104,7 @@ def test_llm_record_creation_and_tokens_per_sec():
 def test_metrics_summary_percentiles_and_aggregations():
     """Verifies that p50/p95 latency and error rate are accurately aggregated."""
     test_run_id = uuid.uuid4().hex[:6]
-    
+
     # Insert 10 mock calls with controlled latencies: 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 ms
     for i in range(1, 11):
         status = "error" if i == 10 else "success"  # 1 failure out of 10 -> 10% error rate
@@ -224,7 +215,7 @@ def test_tracer_autonomous_null_trace():
     tracer = get_tracer()
     trace = tracer.create_trace(name="test_trace_eval")
     assert trace.id.startswith("trace_")
-    
+
     span = trace.span(name="test_subagent_span")
     assert span.span_id.startswith("span_")
     span.end(output="Completed successfully")

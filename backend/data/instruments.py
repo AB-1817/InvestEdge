@@ -3,7 +3,7 @@ import gzip
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 import httpx
 
@@ -23,15 +23,15 @@ UPSTOX_INDEX_KEYS = {
 
 class InstrumentMaster:
     def __init__(self) -> None:
-        self._by_symbol: Dict[str, dict] = {}
+        self._by_symbol: Dict[str, dict[str, Any]] = {}
         self.loaded_at: Optional[str] = None
         self.source = "upstox-instrument-master"
 
     def __len__(self) -> int:
         return len(self._by_symbol)
 
-    def load_rows(self, rows: list) -> int:
-        out: Dict[str, dict] = {}
+    def load_rows(self, rows: list[Any]) -> int:
+        out: Dict[str, dict[str, Any]] = {}
         for r in rows:
             if r.get("segment") != "NSE_EQ" or r.get("instrument_type") != "EQ":
                 continue

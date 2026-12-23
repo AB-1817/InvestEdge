@@ -1,7 +1,7 @@
 """Per-user daily LLM token budget. Redis when REDIS_URL is set, bounded in-memory otherwise."""
 import threading
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import HTTPException
 
@@ -37,7 +37,7 @@ class MemoryCounter:
 
 
 class RedisCounter:
-    def __init__(self, client):
+    def __init__(self, client: Any) -> None:
         self._r = client
 
     def incr(self, key: str, n: int) -> int:
@@ -51,7 +51,7 @@ class RedisCounter:
 
 
 class LLMBudget:
-    def __init__(self, counter, limit: int):
+    def __init__(self, counter: Any, limit: int) -> None:
         self.counter, self.limit = counter, limit
 
     def _key(self, user_id: str) -> str:
@@ -74,7 +74,7 @@ class LLMBudget:
             self.counter.incr(self._key(user_id), delta)
 
     def used(self, user_id: str) -> int:
-        return self.counter.get(self._key(user_id))
+        return int(self.counter.get(self._key(user_id)))
 
 
 _budget: Optional[LLMBudget] = None
@@ -84,6 +84,7 @@ def get_budget() -> LLMBudget:
     global _budget
     if _budget is None:
         s = get_settings()
+        counter: MemoryCounter | RedisCounter
         if s.redis_url:
             import redis
             counter = RedisCounter(redis.Redis.from_url(s.redis_url))

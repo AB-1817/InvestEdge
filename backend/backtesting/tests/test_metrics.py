@@ -1,11 +1,10 @@
-import pytest
 import pandas as pd
-import numpy as np
 
 from backend.backtesting.metrics import (
-    calculate_cagr, calculate_max_drawdown,
-    calculate_sharpe_ratio, calculate_sortino_ratio,
-    compute_performance_summary
+    calculate_cagr,
+    calculate_max_drawdown,
+    calculate_sharpe_ratio,
+    compute_performance_summary,
 )
 from backend.backtesting.models import Trade
 

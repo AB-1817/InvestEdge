@@ -1,8 +1,9 @@
 """Signal ledger access (async). Idempotent inserts, immutable snapshots, 1/5/15-day outcome rows."""
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -91,7 +92,7 @@ class SignalLedgerRepository:
                 .values(status="RESOLVED", evaluation_date=date.fromisoformat(evaluation_date[:10]),
                         outcome_price=outcome_price, return_pct=return_pct, benchmark_return_pct=benchmark_return_pct,
                         alpha_pct=alpha_pct, result=result, updated_at=datetime.now(timezone.utc)))
-            return res.rowcount > 0
+            return bool(cast("CursorResult[Any]", res).rowcount > 0)
 
     @staticmethod
     async def list_signals(symbol: Optional[str] = None, signal_type: Optional[str] = None,

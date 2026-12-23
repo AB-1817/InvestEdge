@@ -19,14 +19,14 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 HERE = Path(__file__).resolve().parent
 BACKEND = HERE.parent
 sys.path.insert(0, str(BACKEND))
 
-from evals.config import THRESHOLDS as T          # noqa: E402
-from evals import metrics as M                    # noqa: E402
+from evals import metrics as M  # noqa: E402
+from evals.config import THRESHOLDS as T  # noqa: E402
 
 RESULTS = HERE / "results"
 RECORDINGS = HERE / "recordings"
@@ -114,7 +114,8 @@ async def run(args) -> Dict[str, Any]:
         top = max((r.score for r in raw), default=0.0)
         if c["relevant_ids"]:
             h, rr = M.hit_and_rr(ids, c["relevant_ids"], T.k)
-            hits.append(h); rrs.append(rr)
+            hits.append(h)
+            rrs.append(rr)
             best = max((r.score for r in raw if r.id in c["relevant_ids"]), default=0.0)
             ans_top.append(best)
             row.update(hit=h, rr=rr, relevant_score=best)

@@ -31,7 +31,7 @@ class HashEmbeddingProvider(BaseEmbeddingProvider):
         words = text.lower().split()
         for i, word in enumerate(words):
             # Generate deterministic index and magnitude using MD5
-            digest = hashlib.md5(f"{word}_{i % 7}".encode("utf-8")).hexdigest()
+            digest = hashlib.md5(f"{word}_{i % 7}".encode(), usedforsecurity=False).hexdigest()
             idx = int(digest[:6], 16) % self._dim
             val = ((int(digest[6:10], 16) / 0xFFFF) * 2.0) - 1.0
             vec[idx] += val

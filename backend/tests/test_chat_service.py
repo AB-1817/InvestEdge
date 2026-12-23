@@ -1,8 +1,7 @@
-import pytest
-import os
 import httpx
-from main import app
 from fastapi.testclient import TestClient
+
+from main import app
 
 client = TestClient(app)
 

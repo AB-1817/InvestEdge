@@ -1,10 +1,12 @@
-import os
 import asyncio
+import logging
+import os
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional
-from fastapi import HTTPException
-import pandas as pd
+from typing import Any, Dict, Optional
+
 import numpy as np
+import pandas as pd
+from fastapi import HTTPException
 
 # ── Helper technical indicators & utilities ───────────────────────────────────
 
@@ -125,7 +127,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
 
     symbols = [h.symbol if hasattr(h, "symbol") else h.get("symbol") for h in portfolio_holdings]
     symbols = [s.upper().strip() for s in symbols if s]
-    news_task = asyncio.create_task(asyncio.to_thread(_fetch_news_titles, [nse(s) for s in symbols], 5))
+    news_task = asyncio.create_task(_fetch_news_titles([nse(s) for s in symbols], 5))
 
     # 2. Portfolio calculations & Health diagnostics concurrently with Semaphore(5)
     sem = asyncio.Semaphore(5)
@@ -136,7 +138,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     diag_results = await asyncio.gather(*[_fetch_holding_with_sem(h) for h in portfolio_holdings])
     results = [r for r in diag_results if r is not None]
 
-    sector_map = {}
+    sector_map: dict[str, float] = {}
     total_invested = 0.0
     total_current = 0.0
 
@@ -179,9 +181,9 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
         })
 
     top_sector = ""
-    top_sector_pct = 0
+    top_sector_pct = 0.0
     if sector_map and total_current > 0:
-        top_sector = max(sector_map, key=sector_map.get)
+        top_sector = max(sector_map, key=lambda k: sector_map[k])
         top_sector_pct = round((sector_map[top_sector] / total_current * 100), 1)
         if top_sector_pct > 50:
             score -= 15
@@ -227,22 +229,24 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     # Await regime & news tasks
     try:
         regime_data = await regime_task
-    except Exception:
+    except Exception as exc:
+        logging.getLogger("investedge").warning("market regime unavailable for portfolio advice: %s", exc)
         regime_data = {
-            "regime": "Sideways Chop",
-            "color": "#d97706",
-            "description": "Market is range-bound with moderate volatility.",
-            "metrics": {"rsi": 50.0, "atr_pct": 0.9}
+            "status": "unavailable",
+            "as_of": datetime.now(timezone.utc).isoformat(),
+            "source": "InvestEdge regime classifier (Nifty 50 via market data layer)",
+            "regime": None,
+            "description": "Market regime data unavailable.",
         }
 
     try:
-        raw_news = await news_task
+        news_items: list[dict[str, Any]] = await news_task
     except Exception:
-        raw_news = []
+        news_items = []
 
     # Map relevant news to symbols
     relevant_news = []
-    for art in raw_news:
+    for art in news_items:
         relevant_news.append({
             "symbol": art.get("symbol", ""),
             "title": art.get("title", ""),
@@ -250,7 +254,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
         })
 
     # Regime risk correlation
-    current_regime = regime_data.get("regime", "Sideways Chop")
+    current_regime = regime_data.get("regime") or "Unavailable"
     if current_regime in ["Bear Phase", "High Volatility"] and top_sector_pct > 40:
         risk_flags.append({
             "flag": "Regime vs Allocation Conflict",
@@ -292,8 +296,8 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     if not ai_advice:
         ai_advice = (
             f"Portfolio shows a health score of {score}/100 (Grade {grade}) with {pnl_pct_total:+.1f}% P&L. "
-            f"In the current {current_regime} regime, maintain disciplined stop-losses and diversify "
-            f"heavy exposure in {top_sector or 'top holdings'}."
+            f"Largest sector exposure: {top_sector or 'n/a'} ({top_sector_pct}%). "
+            f"Market regime: {current_regime}. AI commentary unavailable; figures above are computed from market data."
         )
 
     # Structured Agent Insights
@@ -408,11 +412,11 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         pos_fund = sum(1 for s in fund_signals if s.get("sentiment") == "positive")
         caut_fund = sum(1 for s in fund_signals if s.get("sentiment") == "caution")
         fund_bias = "bullish" if pos_fund > caut_fund else ("bearish" if caut_fund > pos_fund else "neutral")
-        
+
         funds = opp_res.get("fundamentals", {})
         pe_val = funds.get("pe")
         roe_val = funds.get("roe")
-        
+
         analyst = opp_res.get("analyst", {})
         upside_pct = analyst.get("upside_pct")
         target_price = analyst.get("target_mean")
@@ -436,8 +440,8 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
             if retrieved_chunks:
                 rag_citations = retriever.format_citations(retrieved_chunks)
                 news_articles = [{"title": c.text_snippet[:120], "publisher": c.source} for c in rag_citations]
-        except Exception as ve:
-            pass
+        except Exception as exc:
+            logging.getLogger("investedge").warning("RAG enrichment skipped: %s", exc)
 
     if not news_articles and not isinstance(news_res, Exception) and isinstance(news_res, list):
         news_articles = news_res
@@ -453,15 +457,15 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     news_sentiment = "bullish" if bull_count > bear_count else ("bearish" if bear_count > bull_count else "neutral")
 
     # 4. Parse Market Regime Agent Data
-    regime_name = "Sideways Chop"
+    regime_name = "Unavailable"
     regime_bias = "neutral"
-    regime_desc = "Market is in range-bound chop."
-    regime_color = "#d97706"
+    regime_desc = "Market regime data unavailable."
+    regime_color = "#6b7280"
 
-    if not isinstance(regime_res, Exception) and isinstance(regime_res, dict):
-        regime_name = regime_res.get("regime", "Sideways Chop")
+    if not isinstance(regime_res, Exception) and isinstance(regime_res, dict) and regime_res.get("regime"):
+        regime_name = regime_res["regime"]
         regime_desc = regime_res.get("description", "")
-        regime_color = regime_res.get("color", "#d97706")
+        regime_color = regime_res.get("color", "#6b7280")
         if regime_name == "Bull Run":
             regime_bias = "bullish"
         elif regime_name == "Bear Phase":

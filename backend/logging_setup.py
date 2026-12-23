@@ -12,8 +12,9 @@ import sys
 import time
 import uuid
 from datetime import datetime, timezone
+from typing import Any, Optional
 
-request_id_var: contextvars.ContextVar = contextvars.ContextVar("request_id", default=None)
+request_id_var: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("request_id", default=None)
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 _RESERVED = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "request_id"}
 
@@ -58,10 +59,10 @@ access_log = logging.getLogger("investedge.access")
 class RequestContextMiddleware:
     """Outermost ASGI middleware: request id, access log line, X-Request-ID response header."""
 
-    def __init__(self, app):
+    def __init__(self, app: Any) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> Any:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         inbound = dict(scope["headers"]).get(b"x-request-id", b"").decode("latin-1")
@@ -71,7 +72,7 @@ class RequestContextMiddleware:
         status = {"code": 500}
         t0 = time.perf_counter()
 
-        async def send_wrapper(message):
+        async def send_wrapper(message: Any) -> None:
             if message["type"] == "http.response.start":
                 status["code"] = message["status"]
                 message.setdefault("headers", []).append((b"x-request-id", rid.encode()))

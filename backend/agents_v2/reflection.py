@@ -5,10 +5,11 @@ Reviews agent draft answers against tool outputs and retrieved evidence.
 If unsupported claims, hallucinated metrics, or contradictions are identified,
 revises the answer once to ensure 100% grounded financial intelligence.
 """
+import logging
 import os
 import re
-import logging
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
 import llm_client

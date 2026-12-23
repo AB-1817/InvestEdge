@@ -1,34 +1,45 @@
 """MarketDataService: ordered failover across providers, per-provider circuit breakers, TTL cache."""
 import logging
 from io import StringIO
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, TypeVar
 
 import pandas as pd
 
-from .base import (DataUnavailable, EarningsDatesResult, FundamentalsResult, HistoryResult, MarketDataProvider, NotSupported,
-                   ProviderError, ProviderNotConfigured, Quote, SymbolNotFound)
+from .base import (
+    DataUnavailable,
+    EarningsDatesResult,
+    FundamentalsResult,
+    HistoryResult,
+    MarketDataProvider,
+    NotSupported,
+    ProviderError,
+    ProviderNotConfigured,
+    Quote,
+    SymbolNotFound,
+)
 from .breaker import CircuitBreaker
 from .cache import MemoryCache, dumps, loads
 
 logger = logging.getLogger("investedge.data.service")
 
+_T = TypeVar("_T")
 QUOTE_TTL = 15
 HISTORY_TTL = 900
 FUNDAMENTALS_TTL = 6 * 3600
 
 
 class MarketDataService:
-    def __init__(self, providers: List[MarketDataProvider], cache=None,
-                 breaker_factory: Callable[[], CircuitBreaker] = CircuitBreaker):
+    def __init__(self, providers: List[MarketDataProvider], cache: Any=None,
+                 breaker_factory: Callable[[], CircuitBreaker] = CircuitBreaker) -> None:
         self.providers = providers
         self.cache = cache or MemoryCache()
         self.breakers: Dict[str, CircuitBreaker] = {p.name: breaker_factory() for p in providers}
 
-    def status(self) -> List[dict]:
+    def status(self) -> List[dict[str, Any]]:
         return [{"name": p.name, "configured": p.configured(), "dev_only": p.dev_only,
                  "circuit": self.breakers[p.name].state} for p in self.providers]
 
-    def _run(self, op: str, symbol: str, call: Callable[[MarketDataProvider], object]):
+    def _run(self, op: str, symbol: str, call: Callable[[MarketDataProvider], _T]) -> _T:
         attempts: List[Dict[str, str]] = []
         not_found = 0
         tried = 0

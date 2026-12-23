@@ -6,21 +6,23 @@ from fastapi.testclient import TestClient
 
 import main
 from logging_setup import JsonFormatter, request_id_var
+from testing_auth import iter_routes
 
 client = TestClient(main.app)
 
 
 def test_no_duplicate_routes():
     seen = set()
-    for r in main.app.routes:
-        for m in getattr(r, "methods", None) or ():
-            key = (m, r.path)
+    for path, methods in iter_routes(main.app.routes):
+        for m in methods:
+            key = (m, path)
             assert key not in seen, f"duplicate route {key}"
             seen.add(key)
+    assert len(seen) > 30  # guard against the walk silently finding nothing
 
 
 def test_expected_endpoints_still_served():
-    paths = {r.path for r in main.app.routes}
+    paths = {p for p, _ in iter_routes(main.app.routes)}
     for p in ("/api/patterns", "/api/opportunity", "/api/portfolio", "/api/portfolio/doctor", "/api/market/regime",
               "/api/market/indices", "/api/earnings/predict/{symbol}", "/api/earnings/event-study/{symbol}",
               "/api/news", "/api/news/stream", "/api/news/synthesize", "/api/chat", "/healthz", "/readyz"):
