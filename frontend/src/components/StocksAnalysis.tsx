@@ -1,3 +1,4 @@
+import { Markdown } from "../lib/markdown";
 import { useState } from "react";
 import { useExplanation, useOpportunity, type Explanation, type Opportunity } from "../queries";
 import Disclaimer from "./Disclaimer";
@@ -56,7 +57,7 @@ function Explain({ symbol }: { symbol: string }) {
                   <span><small style={{ color: "var(--muted)" }}>Indicator reading </small><b style={{ background: x.signal_color || "var(--primary)", padding: "3px 12px", borderRadius: 6 }}>{x.net_signal}</b></span>
                   {x.agreement && <span style={{ fontSize: 12 }}>{x.agreement.agents_agreeing}/{x.agreement.of} agents agree · score {x.agreement.total_weighted_score > 0 ? "+" : ""}{x.agreement.total_weighted_score}</span>}
                 </div>
-                <p style={{ fontSize: 13, lineHeight: 1.7 }}>{x.synthesis || "AI commentary unavailable."}</p>
+                <Markdown tone="band" text={x.synthesis || "AI commentary unavailable."} />
                 <div style={{ marginTop: 8, color: "var(--muted)" }}><Provenance source={x.source} asOf={x.as_of} /></div>
               </div>
               <Agents x={x} />

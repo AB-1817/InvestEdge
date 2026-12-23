@@ -1,3 +1,4 @@
+import { Markdown } from "../lib/markdown";
 import { useState } from "react";
 import { ApiError } from "../api";
 import { useAnalyzePortfolio, type HoldingInput } from "../queries";
@@ -49,8 +50,8 @@ function ScoreRing({ score, grade }: { score: number; grade: string }) {
         <circle cx="55" cy="55" r={r} fill="none" stroke={color} strokeWidth="9"
           strokeDasharray={`${dash} ${circ}`} strokeDashoffset={circ / 4}
           strokeLinecap="round" style={{ transition: "stroke-dasharray 1s ease" }} />
-        <text x="55" y="50" textAnchor="middle" fill={color} fontSize="22" fontWeight="700" fontFamily="Inter">{score}</text>
-        <text x="55" y="67" textAnchor="middle" fill="var(--text-muted)" fontSize="11" fontFamily="Inter">/ 100</text>
+        <text x="55" y="50" textAnchor="middle" fill={color} fontSize="22" fontWeight="500" fontFamily="Geist Mono Variable, ui-monospace, monospace">{score}</text>
+        <text x="55" y="67" textAnchor="middle" fill="var(--text-muted)" fontSize="11" fontFamily="Geist Mono Variable, ui-monospace, monospace">/ 100</text>
       </svg>
       <div style={{ fontSize: 16, fontWeight: 700, color, marginTop: 4 }}>Grade {grade}</div>
     </div>
@@ -121,9 +122,9 @@ export default function Portfolio() {
           {/* ── Summary Cards ── */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 }}>
             {[
-              { icon: ICONS.wallet,   label: "Total invested", val: `₹${summary.total_invested?.toLocaleString("en-IN")}`, sub: `Across ${summary.count} Securities`, subColor: c("--text-secondary") },
+              { icon: ICONS.wallet,   label: "Total invested", val: `₹${summary.total_invested?.toLocaleString("en-IN")}`, sub: `Across ${summary.count} holding${summary.count === 1 ? "" : "s"}`, subColor: c("--text-secondary") },
               { icon: ICONS.trending, label: "Current value",  val: `₹${summary.total_current?.toLocaleString("en-IN")}`, sub: `${inProfit ? "↑ +" : "↓ "}₹${Math.abs(summary.total_pnl)?.toLocaleString("en-IN")}`, subColor: inProfit ? "var(--up)" : "var(--down)" },
-              { icon: ICONS.pnl,      label: "TOTAL P&L",      val: `${inProfit ? "+" : ""}₹${summary.total_pnl?.toLocaleString("en-IN")}`, valColor: inProfit ? "var(--up)" : "var(--down)", sub: "Since Inception", subColor: c("--text-secondary") },
+              { icon: ICONS.pnl,      label: "Total P&L",      val: `${inProfit ? "+" : "−"}₹${Math.abs(summary.total_pnl ?? 0).toLocaleString("en-IN")}`, valColor: inProfit ? "var(--up)" : "var(--down)", sub: "Since you bought", subColor: c("--text-secondary") },
             ].map((s, i) => (
               <div key={i} style={{ background: c("--bg-elevated"), borderRadius: 12, padding: 20, border: `1px solid ${c("--border")}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
@@ -150,7 +151,7 @@ export default function Portfolio() {
               <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 20, marginBottom: doctor.issues.length > 0 ? 0 : 24 }}>
                 {/* Score */}
                 <div style={{ background: c("--bg-elevated"), borderRadius: 16, border: `1px solid ${c("--border")}`, padding: 24, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}><Icon d={ICONS.health} size={15} />Health Score</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}><Icon d={ICONS.health} size={15} />Health score</div>
                   <ScoreRing score={doctor.score} grade={doctor.grade} />
                   {doctor.issues.length === 0 &&
                     <div style={{ fontSize: 12, color: "var(--up)", textAlign: "center", display: "flex", alignItems: "center", gap: 5 }}><Icon d={ICONS.check} size={13} stroke="#0a7c4a" />No critical issues found</div>
@@ -159,7 +160,7 @@ export default function Portfolio() {
 
                 {/* Sector Allocation */}
                 <div style={{ background: c("--bg-elevated"), borderRadius: 16, border: `1px solid ${c("--border")}`, padding: 24 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 16 }}>Sector Allocation</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 16 }}>Sector allocation</div>
                   {Object.entries(doctor.sector_allocation).sort((a, b) => b[1] - a[1]).map(([sector, pct], i) => {
                     const colors = ["var(--primary)", "var(--primary)", "var(--primary)", "var(--warn)", "var(--warn)", "var(--down)"];
                     const col = colors[i % colors.length];
@@ -198,11 +199,11 @@ export default function Portfolio() {
           {/* ── Holdings Table ── */}
           <div style={{ background: c("--bg-elevated"), borderRadius: 12, border: `1px solid ${c("--border")}`, overflowX: "auto", marginBottom: 24 }}>
             <div style={{ padding: "18px 24px", borderBottom: `1px solid ${c("--border")}` }}>
-              <h2 style={{ fontSize: 16, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>Portfolio Composition</h2>
-              <p style={{ fontSize: 14, color: "var(--body)" }}>Detailed breakdown with live prices & signals</p>
+              <h2 style={{ fontSize: 16, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>Holdings</h2>
+              <p style={{ fontSize: 14, color: "var(--body)" }}>Latest prices and indicator readings for each holding</p>
             </div>
             <div data-keep-cols style={{ minWidth: 680, display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "10px 24px", background: c("--bg-surface"), borderBottom: `1px solid ${c("--border")}` }}>
-              {["SYMBOL", "QTY", "AVG COST", "CURRENT PRICE", "P&L", "INDICATOR"].map(h => (
+              {["Symbol", "Qty", "Avg cost", "Price", "P&L", "Indicator"].map(h => (
                 <div key={h} style={{ fontSize: 11, fontWeight: 600, color: c("--text-muted") }}>{h}</div>
               ))}
             </div>
@@ -229,7 +230,7 @@ export default function Portfolio() {
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.avg_cost?.toLocaleString("en-IN")}</div>
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.current_price?.toLocaleString("en-IN")}</div>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : ""}₹{h.pnl?.toLocaleString("en-IN")}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : "−"}₹{Math.abs(h.pnl ?? 0).toLocaleString("en-IN")}</div>
                     <div style={{ fontSize: 12, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : ""}{h.pnl_pct}%</div>
                   </div>
                   <div>
@@ -256,7 +257,7 @@ export default function Portfolio() {
                     </div>
                     <div>
                       <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.01em" }}>Multi-agent summary</div>
-                      <div style={{ fontSize: 11, color: "var(--on-dark-soft)" }}>Synthesized across Market Regime, News RAG, Risk Engine & Doctor</div>
+                      <div style={{ fontSize: 11, color: "var(--on-dark-soft)" }}>Combines the market regime, recent news, risk checks and the health score</div>
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -274,8 +275,8 @@ export default function Portfolio() {
                     </span>
                   </div>
                 </div>
-                <div style={{ fontSize: 13, color: "var(--up-soft)", lineHeight: 1.8, whiteSpace: "pre-wrap" }}>
-                  {doctor.synthesized_advice || doctor.ai_advice || "AI commentary unavailable."}
+                <div>
+                  <Markdown tone="band" text={doctor.synthesized_advice || doctor.ai_advice || "AI commentary unavailable."} />
                 </div>
               </div>
 
@@ -305,7 +306,7 @@ export default function Portfolio() {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1652f0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
-                      News Intelligence
+                      Recent news
                     </div>
                     <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(3,105,161,0.1)", color: "var(--primary)" }}>
                       from News Agent
@@ -324,7 +325,7 @@ export default function Portfolio() {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9a5800" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                      Risk & Allocation
+                      Risk and allocation
                     </div>
                     <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(234,88,12,0.1)", color: "var(--warn)" }}>
                       from Risk Agent
@@ -340,7 +341,7 @@ export default function Portfolio() {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), display: "flex", alignItems: "center", gap: 6 }}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1652f0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                      Health Diagnostics
+                      Health checks
                     </div>
                     <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "rgba(124,58,237,0.1)", color: "var(--primary)" }}>
                       from Portfolio Doctor
@@ -357,7 +358,7 @@ export default function Portfolio() {
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: 20 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 12, display: "flex", alignItems: "center", gap: 7 }}>
                     <Icon d={ICONS.warn} size={15} stroke="#c8202e" />
-                    Cross-Referenced Risk Flags
+                    Risk flags
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     {doctor.risk_flags.map((rf, idx) => (

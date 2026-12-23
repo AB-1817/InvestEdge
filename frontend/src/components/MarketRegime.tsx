@@ -1,3 +1,4 @@
+import { Markdown } from "../lib/markdown";
 import { useRegime, type RegimeResult } from "../queries";
 import Disclaimer from "./Disclaimer";
 import s from "./MarketRegime.module.css";
@@ -65,7 +66,7 @@ function Body({ d }: { d: RegimeResult }) {
 
       <section className={s.panel} aria-labelledby="ai">
         <h2 id="ai" className={s.panelTitle}>AI commentary</h2>
-        <p style={{ fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.8 }}>{d.ai_insight || "AI commentary is unavailable right now."}</p>
+        <Markdown text={d.ai_insight || "AI commentary is unavailable right now."} />
       </section>
       <div style={{ textAlign: "right", marginTop: 8 }}><Provenance source={d.source} asOf={d.as_of} /></div>
     </>

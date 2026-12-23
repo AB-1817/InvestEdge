@@ -39,12 +39,12 @@
 .indices > .index:only-child { grid-column: 1 / -1; }
 .indexLabel { font-size: 14px; color: var(--on-dark-soft); margin-bottom: 14px; }
 .indexValue { font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; letter-spacing: -0.02em; color: var(--on-dark); line-height: 1.1; }
-.dim { color: #5b616e; }
+.dim { color: var(--on-dark-soft); opacity: 0.6; }
 .change { margin-top: 8px; font-size: 14px; font-weight: 500; }
 .vs { color: var(--on-dark-soft); font-weight: 400; font-family: var(--font-sans); }
 .up { color: #3ccf8e; }
 .down { color: #ff6b76; }
-.indexMeta { margin-top: auto; padding-top: 16px; font-size: 12px; color: #7c828a; overflow-wrap: anywhere; }
+.indexMeta { margin-top: auto; padding-top: 16px; font-size: 12px; color: var(--on-dark-soft); opacity: 0.8; overflow-wrap: anywhere; }
 
 /* Shared state components, recoloured for the dark band */
 .onDarkState { margin-top: 12px; }
@@ -103,3 +103,4 @@
 }
 
 :global([data-theme="dark"]) .hero { border-bottom: 1px solid var(--dark-line); }
+:global([data-theme="dark"]) .hero :global(.btn-primary) { background: #ffffff; color: #10296b; }

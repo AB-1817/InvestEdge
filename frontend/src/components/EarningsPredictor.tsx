@@ -1,3 +1,4 @@
+import { Markdown } from "../lib/markdown";
 import { useState } from "react";
 import { useEarningsSetup, type EarningsSetup } from "../queries";
 import Disclaimer from "./Disclaimer";
@@ -61,7 +62,7 @@ function Result({ d }: { d: EarningsSetup }) {
         </section>
         <section style={{ ...card, background: "var(--dark)", color: "var(--on-dark-soft)" }} aria-labelledby="ai">
           <h2 id="ai" style={{ fontSize: 15, color: "#fff", marginBottom: 12 }}>AI commentary</h2>
-          <p style={{ fontSize: 14, lineHeight: 1.8 }}>{d.ai_analysis || "Commentary unavailable."}</p>
+          <Markdown tone="band" text={d.ai_analysis || "Commentary unavailable."} />
         </section>
       </div>
     </div>

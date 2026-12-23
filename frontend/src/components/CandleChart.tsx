@@ -95,7 +95,7 @@ export default function CandleChart({ data, symbol, signals }: { data: Candle[];
   const bear = signals.filter(s => s.direction === "bearish").length;
 
   return (
-    <div style={{ borderRadius: 12, overflow: "hidden", border: "1px solid var(--ink)", background: "var(--dark)" }}>
+    <div style={{ borderRadius: 16, overflow: "hidden", border: "1px solid var(--hairline)", background: "#0a0b0d" }}>
       {/* Chart legend */}
       <div style={{ padding: "10px 16px", display: "flex", alignItems: "center", gap: 20, borderBottom: "1px solid var(--ink)" }}>
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--surface-soft)", fontFamily: "var(--font-sans)" }}>{symbol}</span>

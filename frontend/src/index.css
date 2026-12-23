@@ -104,8 +104,38 @@
   --bg-elevated: #16181c;
   --bg-card: #16181c;
 
+  /* On a near-black page the "dark band" would vanish, so in dark mode it turns deep blue. */
+  --dark: #10296b;
+  --dark-elevated: #1a3884;
+  --dark-line: rgba(255, 255, 255, 0.16);
+  --on-dark-soft: #c2cce6;
+
   color-scheme: dark;
 }
+
+/* ── Rendered markdown (AI answers, legal pages) ─── */
+.md { font-size: 15px; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; }
+.md-p { margin: 0 0 8px; }
+.md-gap { height: 6px; }
+.md-h3 { font-size: 18px; font-weight: 600; margin: 18px 0 8px; }
+.md-h4 { font-size: 15px; font-weight: 600; margin: 16px 0 6px; }
+.md > :first-child { margin-top: 0; }
+.md-li { display: flex; gap: 10px; margin: 4px 0; }
+.md-li > span:first-child { color: var(--muted); flex-shrink: 0; min-width: 12px; }
+.md-hr { border: 0; border-top: 1px solid var(--hairline); margin: 16px 0; }
+.md-code { font-family: var(--font-mono); font-size: 0.9em; padding: 1px 6px; border-radius: 6px; background: var(--surface-strong); }
+.md-table-wrap { overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.md-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.md-table th { text-align: left; font-weight: 600; padding: 10px 14px; background: var(--surface-soft); border-bottom: 1px solid var(--hairline); }
+.md-table td { padding: 10px 14px; border-top: 1px solid var(--hairline-soft); vertical-align: top; }
+.md-band { color: #eef1f8; }
+.md-band .md-h3, .md-band .md-h4, .md-band strong { color: #ffffff; }
+.md-band .md-li > span:first-child { color: var(--on-dark-soft); }
+.md-band .md-hr { border-top-color: var(--dark-line); }
+.md-band .md-code { background: rgba(255, 255, 255, 0.12); }
+.md-band .md-table-wrap { border-color: var(--dark-line); }
+.md-band .md-table th { background: rgba(255, 255, 255, 0.06); border-bottom-color: var(--dark-line); color: #fff; }
+.md-band .md-table td { border-top-color: var(--dark-line); }
 
 /* ── Base ─────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }

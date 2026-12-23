@@ -35,7 +35,7 @@
 .dot { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
 .srcTitle { font-size: 15px; font-weight: 600; color: var(--on-dark); margin-bottom: 2px; }
 .srcBody { font-size: 14px; line-height: 1.5; color: var(--on-dark-soft); }
-.storyFoot { font-size: 12px; line-height: 1.5; color: #7c828a; max-width: 60ch; }
+.storyFoot { font-size: 12px; line-height: 1.5; color: var(--on-dark-soft); opacity: 0.8; max-width: 60ch; }
 
 /* Right: the form */
 .formSide { display: flex; align-items: center; justify-content: center; padding: 48px 24px; }

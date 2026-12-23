@@ -125,7 +125,7 @@ export default function SignalTrackRecord() {
         <div role="group" aria-label="Result filter" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Result:</span>
           {RESULTS.map((r) => (
-            <button key={r} type="button" aria-pressed={result === r} onClick={() => setResult(r)} style={{ padding: "6px 12px", minHeight: 36, borderRadius: 6, border: "1px solid var(--border)", background: result === r ? "var(--primary)" : "var(--bg-surface)", color: result === r ? "#fff" : "var(--text-secondary)", fontSize: 12, cursor: "pointer" }}>{r}</button>
+            <button key={r} type="button" aria-pressed={result === r} onClick={() => setResult(r)} style={{ padding: "6px 12px", minHeight: 36, borderRadius: 100, border: "1px solid var(--border)", background: result === r ? "var(--primary)" : "var(--bg-surface)", color: result === r ? "#fff" : "var(--text-secondary)", fontSize: 12, cursor: "pointer" }}>{r.charAt(0) + r.slice(1).toLowerCase()}</button>
           ))}
         </div>
       </div>

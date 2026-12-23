@@ -1,3 +1,4 @@
+import { Markdown } from "../lib/markdown";
 import { useState } from "react";
 import { ApiError, isUnavailable } from "../api";
 import { formatAsOf } from "../lib/format";
@@ -13,17 +14,17 @@ const card = { background: "var(--bg-elevated)", borderRadius: 12, padding: 24, 
 function SynthesisCard({ s }: { s: Synthesis }) {
   const refused = s.status === "refused";
   return (
-    <section style={{ ...card, background: "var(--accent-green-light)", marginBottom: 32 }} aria-labelledby="syn">
-      <h2 id="syn" style={{ fontSize: 13, color: "var(--accent-green)", fontWeight: 600, marginBottom: 12 }}>{refused ? "NO ANSWER" : "AI SYNTHESIS"}</h2>
-      <p style={{ fontSize: 14, lineHeight: 1.7 }}>{refused ? s.refusal_reason || "There was not enough supporting evidence to answer." : s.summary}</p>
+    <section style={{ ...card, background: "var(--surface-soft)", border: 0, marginBottom: 32 }} aria-labelledby="syn">
+      <h2 id="syn" style={{ fontSize: 13, color: "var(--primary)", fontWeight: 600, marginBottom: 12 }}>{refused ? "No answer" : "AI summary"}</h2>
+      {refused ? <p style={{ fontSize: 15, lineHeight: 1.6 }}>{s.refusal_reason || "There was not enough supporting evidence to answer."}</p> : <Markdown text={s.summary ?? ""} />}
       <div style={{ marginTop: 8 }}><Provenance source={s.source} asOf={s.as_of} /></div>
       {!!s.citations?.length && (
         <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-          <h3 style={{ fontSize: 11, color: "var(--accent-green)", marginBottom: 8 }}>CITATIONS ({s.citations.length})</h3>
+          <h3 style={{ fontSize: 11, color: "var(--primary)", marginBottom: 8 }}>Sources ({s.citations.length})</h3>
           <ul style={{ display: "flex", flexWrap: "wrap", gap: 6, listStyle: "none", padding: 0 }}>
             {s.citations.map((c, i) => (
               <li key={`${c.source}-${i}`}>
-                {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ padding: "6px 10px", borderRadius: 6, fontSize: 11, background: "var(--primary-soft)", color: "var(--accent-green)" }}>[{i + 1}] {c.source}</a>
+                {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ padding: "6px 10px", borderRadius: 6, fontSize: 11, background: "var(--primary-soft)", color: "var(--primary)" }}>[{i + 1}] {c.source}</a>
                   : <span style={{ padding: "6px 10px", fontSize: 11 }}>[{i + 1}] {c.source}</span>}
               </li>
             ))}

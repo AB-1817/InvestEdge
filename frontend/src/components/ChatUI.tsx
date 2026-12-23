@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, apiFetch } from "../api";
 import type { ChatResponse, PatternResult } from "../queries";
+import { renderMarkdown } from "../lib/markdown";
 import CandleChart from "./CandleChart";
 import s from "./ChatUI.module.css";
 import Disclaimer from "./Disclaimer";
@@ -31,35 +32,7 @@ HDFCBANK — 30 shares at ₹1650
 INFY — 100 shares at ₹1420
 TCS — 20 shares at ₹3800`;
 
-/** Minimal, safe markdown: **bold**, *italic*, `code`, ## / ### headings, - bullets. Never injects HTML. */
-export function renderMarkdown(text: string): ReactNode[] {
-  const inline = (line: string, key: string): ReactNode[] => {
-    const parts: ReactNode[] = [];
-    const re = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
-    let last = 0;
-    let m: RegExpExecArray | null;
-    let n = 0;
-    while ((m = re.exec(line))) {
-      if (m.index > last) parts.push(line.slice(last, m.index));
-      const tok = m[0];
-      const k = `${key}-${n++}`;
-      if (tok.startsWith("**")) parts.push(<strong key={k}>{tok.slice(2, -2)}</strong>);
-      else if (tok.startsWith("`")) parts.push(<code key={k} style={{ background: "var(--bg-elevated)", padding: "1px 6px", borderRadius: 3, fontSize: 12 }}>{tok.slice(1, -1)}</code>);
-      else parts.push(<em key={k}>{tok.slice(1, -1)}</em>);
-      last = m.index + tok.length;
-    }
-    if (last < line.length) parts.push(line.slice(last));
-    return parts;
-  };
-  return text.split("\n").map((line, i) => {
-    const key = `l${i}`;
-    if (line.startsWith("### ")) return <h4 key={key} style={{ fontSize: 12, color: "var(--text-muted)", margin: "12px 0 6px" }}>{inline(line.slice(4), key)}</h4>;
-    if (line.startsWith("## ")) return <h3 key={key} style={{ fontSize: 15, margin: "12px 0 6px" }}>{inline(line.slice(3), key)}</h3>;
-    if (line.startsWith("- ")) return <div key={key} style={{ display: "flex", gap: 7, margin: "4px 0" }}><span aria-hidden="true" style={{ color: "var(--up)" }}>▪</span><span>{inline(line.slice(2), key)}</span></div>;
-    if (!line.trim()) return <br key={key} />;
-    return <div key={key}>{inline(line, key)}</div>;
-  });
-}
+export { renderMarkdown };
 
 function Bubble({ msg }: { msg: Msg }) {
   if (msg.role === "user") {
