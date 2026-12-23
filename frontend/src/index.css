@@ -297,10 +297,11 @@ textarea.input { padding: 12px 16px; line-height: 1.5; }
 .stat-label { font-size: 13px; color: var(--muted); margin-top: 4px; }
 
 /* ── Shell ────────────────────────────────────────── */
-.app-shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: var(--canvas); }
+.app-shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; background: var(--canvas); }
 .main-content {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   outline: none;
   overflow-y: auto;
   display: flex;
@@ -341,7 +342,6 @@ textarea.input { padding: 12px 16px; line-height: 1.5; }
 
 /* ── Small screens ────────────────────────────────── */
 @media (max-width: 820px) {
-  .app-shell { flex-direction: column; }
   .main-content { min-height: 0; }
   /* Older inline-styled grids collapse to one column on phones; opt out with data-keep-cols. */
   .main-content [style*="grid-template-columns"]:not([data-keep-cols]) { grid-template-columns: 1fr !important; }

@@ -5,9 +5,10 @@ import { ApiError } from "./api";
 import { supabase, useSession } from "./auth";
 import ErrorBoundary from "./components/ErrorBoundary";
 import LegalPage, { LEGAL_PAGES } from "./components/LegalPage";
+import Landing from "./components/Landing";
 import Login from "./components/Login";
 import OnboardingGuide from "./components/OnboardingGuide";
-import Sidebar from "./components/Sidebar";
+import TopNav from "./components/TopNav";
 import { ErrorState, Loading, SkipLink } from "./components/ui/States";
 import { configError } from "./config";
 import { idForPath, pathFor } from "./routes";
@@ -50,12 +51,16 @@ function Shell() {
   const legal = LEGAL_PAGES.find((p) => p.path === location.pathname);
   if (legal) return <LegalPage file={legal.file} />;
   if (session === undefined) return <Loading label="Checking your session" />;
-  if (!session) return <Login />;
+  if (!session) {
+    // Signed out: the landing page at "/", the sign-in form everywhere else (deep links land after signing in).
+    if (location.pathname === "/") return <Landing />;
+    return <Login key={location.pathname} initialMode={location.pathname === "/signup" ? "signup" : "signin"} />;
+  }
 
   return (
     <div className="app-shell">
       <SkipLink target="main" />
-      <Sidebar user={user} onSignOut={() => void supabase?.auth.signOut()} />
+      <TopNav user={user} onSignOut={() => void supabase?.auth.signOut()} />
       <main id="main" className="main-content" tabIndex={-1}>
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<Loading />}>

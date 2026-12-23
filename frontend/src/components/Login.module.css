@@ -80,3 +80,4 @@
   .stack { display: none; }
   .formSide { padding: 32px 20px 48px; align-items: flex-start; }
 }
+.home { text-decoration: none; align-self: flex-start; border-radius: var(--r-sm); }

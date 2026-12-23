@@ -53,10 +53,35 @@ test.describe("shell", () => {
   });
 });
 
-test("signed-out visitors see the login screen, not the app", async ({ page }) => {
+test("signed-out visitors see the landing page, then the sign-in form, not the app", async ({ page }) => {
   await page.route("http://supabase.test/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: /sources showing/i })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/₹\s?\d/);
+  await page.getByRole("link", { name: "Create an account" }).first().click();
+  await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByRole("button", { name: /create account|sign up/i }).first()).toBeVisible();
+  await page.goto("/stocks");
   await expect(page.getByRole("button", { name: /sign in|log in|continue/i }).first()).toBeVisible();
+});
+
+test("top navigation opens a group and reaches a tool", async ({ page, isMobile }) => {
+  test.skip(!!isMobile, "desktop navigation");
+  await setup(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Research" }).click();
+  await page.getByRole("link", { name: /Opportunity Radar/ }).first().click();
+  await expect(page).toHaveURL(/\/radar$/);
+  await expect(page.getByRole("button", { name: "Research" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("mobile menu lists every section", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "mobile project only");
+  await setup(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("navigation", { name: "All sections" }).getByRole("link", { name: "Track record" }).click();
+  await expect(page).toHaveURL(/\/track-record$/);
 });
 
 test("no horizontal overflow on small screens", async ({ page, isMobile }) => {

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { authConfigured, supabase } from "../auth";
 import { DISCLAIMER_TEXT } from "./Disclaimer";
 import s from "./Login.module.css";
-import { Wordmark } from "./Sidebar";
+import { Wordmark } from "./Wordmark";
 
 const SOURCES = [
   { title: "Company filings", body: "Announcements, results and board meetings from NSE's own feeds, linked to the original document." },
@@ -11,11 +11,11 @@ const SOURCES = [
   { title: "Answers that cite", body: "Market Brain shows the sources behind each answer, and says so when it has none." },
 ];
 
-export default function Login() {
+export default function Login({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ error: boolean; text: string } | null>(null);
 
@@ -36,7 +36,7 @@ export default function Login() {
   return (
     <div className={s.shell}>
       <section className={`${s.story} band`} aria-label="About InvestEdge">
-        <Wordmark onDark />
+        <Link to="/" className={s.home} aria-label="InvestEdge home"><Wordmark onDark /></Link>
         <div className={s.storyBody}>
           <h2 className={s.headline}>Research Indian stocks from the source.</h2>
           <p className={s.storyLead}>Filings, prices and backtests in one place, each with where it came from and when.</p>

@@ -13,7 +13,9 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: "npx vite --port 4174 --strictPort",
+    // A built bundle, not the dev server: the dev server compiles on first request, and parallel first loads time out.
+    command: "npx vite build --outDir dist-e2e --emptyOutDir && npx vite preview --outDir dist-e2e --port 4174 --strictPort",
+    timeout: 180_000,
     url: "http://localhost:4174",
     reuseExistingServer: !process.env.CI,
     env: {

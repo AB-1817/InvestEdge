@@ -82,7 +82,7 @@ export const ONBOARDING_STEPS = [
     targetSelector: null,
     badge: "Tour complete",
     title: "You're Ready to Explore",
-    description: "Explore the tools at your own pace. Restart this tour any time from the sidebar.",
+    description: "Explore the tools at your own pace. Restart this tour any time from the account menu.",
   },
 ];
 
@@ -196,7 +196,13 @@ export default function OnboardingGuide({ currentView, onNav, isManualStart = fa
     let attempts = 0;
 
     const findNode = () => {
-      const el = document.querySelector(selector) || document.querySelector("[data-onboarding-nav='home']");
+      // A screen inside a closed menu has no size; point at the menu button that holds it instead.
+      const visible = (e: Element | null) => !!e && e.getBoundingClientRect().width > 0;
+      const navId = /data-onboarding-nav='([^']+)'/.exec(selector)?.[1];
+      const el =
+        Array.from(document.querySelectorAll(selector)).find(visible) ||
+        (navId ? Array.from(document.querySelectorAll(`[data-onboarding-holds~='${navId}']`)).find(visible) : undefined) ||
+        document.querySelector("[data-onboarding-nav='home']");
       if (el) {
         // Scroll into view if needed
         try {
