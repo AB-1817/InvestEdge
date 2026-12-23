@@ -108,4 +108,4 @@ deploy/    Cloud Run notes
 docs/      architecture, backtesting limits
 ```
 
-A personal project by Akash and Rushikesh Kedar.
+A personal project by Akash Bhuyan and Rushikesh Kedar.
