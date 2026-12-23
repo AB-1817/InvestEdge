@@ -16,6 +16,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 - **Market data and indicators.** Prices, RSI, EMA, MACD and a market-regime reading. When no licensed data source answers, the API returns `{"status":"unavailable","as_of","source"}` and the UI shows "Data unavailable". Numbers are never invented.
 - **Chat and multi-step analysis.** A root agent hands the question to specialist sub-agents (market data, technicals, fundamentals, news, portfolio, risk). They call tools through native tool calling. An optional critic pass checks the draft.
 - **News and filings RAG.** Local embeddings (BAAI/bge-small-en-v1.5) in Postgres with pgvector. Answers must cite retrieved chunks. Below a similarity threshold the service refuses instead of guessing.
+- **Opportunity Radar.** Company filings from NSE's RSS feeds (announcements, results, board meetings, insider trading and shareholding disclosures), each with a link to the exchange document. Types are descriptive tags (buyback, dividend, results, ...). There are no scores and no buy/sell labels. A ticker is shown only when NSE gives one or the company name matches the instrument master exactly.
 - **Backtester.** Five simple strategies, next-open execution, flat fee and slippage. Every result lists its limitations, including survivorship bias. See [docs/BACKTESTING.md](docs/BACKTESTING.md).
 - **Earnings event study and setup score.** Historical price reactions around results. The score is an uncalibrated heuristic and is not called a probability.
 - **Signal track record.** A ledger of past signals, resolved against Nifty 50 after set horizons. Small samples are flagged.
@@ -29,6 +30,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 | Data | Postgres 15+ with pgvector in production; SQLite for local development. Redis for rate limits, budgets and the job queue |
 | Auth | Supabase JWT; broker tokens encrypted with Fernet |
 | LLM | Groq (default gpt-oss-120b), with optional Gemini fallback, through one shared client |
+| Filings | NSE corporate-filing RSS feeds (terms for commercial redistribution unconfirmed) |
 | Market data | Upstox or Angel One in production; yfinance in development only. See [backend/data/LICENSING.md](backend/data/LICENSING.md) |
 | Telemetry | LLM call metrics in the database. Sentry and OpenTelemetry only if configured |
 | Delivery | GitHub Actions, Docker, Google Cloud Run (API), GitHub Pages (frontend) |
@@ -88,6 +90,7 @@ Not verified yet:
 - The Upstox and Angel One adapters are tested only against hand-written fixtures, not live accounts.
 - The Gemini fallback is tested only against mocked responses. Tool calling and key handling have not been run against the live Gemini API.
 - LLM answer quality (citation validity, faithfulness, injection resistance) has not been measured; it needs a recorded run with a key. Retrieval metrics come from a small synthetic corpus and show regressions, not production quality.
+- The NSE filings feeds are public RSS, but their terms for redistribution in a commercial product are unconfirmed.
 - Fundamentals, analyst targets, earnings dates and news have no licensed source. In production those features report "unavailable".
 - The legal documents are drafts.
 

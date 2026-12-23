@@ -395,3 +395,46 @@ export const useRunBacktest = () =>
   useMutation({
     mutationFn: (req: BacktestRequest) => apiFetch<BacktestResult>("/api/backtest/run", { method: "POST", body: req }),
   });
+
+// ── Opportunity Radar (NSE filings) ─────────────────────────────────────────
+export interface Filing {
+  id: string;
+  company: string;
+  symbol: string | null;
+  category: string;
+  headline: string;
+  published_at: string;
+  url: string | null;
+  feed: string;
+}
+export interface FilingsResponse {
+  items: Filing[];
+  total: number;
+  hidden_fund_notices: number;
+  categories: Record<string, number>;
+  active_companies: { company: string; filings: number }[];
+  feeds: Record<string, { label: string; ok: boolean; count: number; error?: string }>;
+  all_categories: string[];
+  note: string;
+  source: string;
+  as_of: string;
+}
+export interface FilingsFilter {
+  symbol: string;
+  category: string;
+  q: string;
+  includeFunds: boolean;
+}
+export const useFilings = (f: FilingsFilter) =>
+  useQuery({
+    queryKey: ["radar-filings", f],
+    refetchInterval: 5 * 60_000,
+    queryFn: ({ signal }) => {
+      const p = new URLSearchParams({ limit: "100" });
+      if (f.symbol) p.set("symbol", f.symbol);
+      if (f.category) p.set("category", f.category);
+      if (f.q) p.set("q", f.q);
+      if (f.includeFunds) p.set("include_funds", "true");
+      return apiFetch<FilingsResponse>(`/api/radar/filings?${p}`, { signal });
+    },
+  });

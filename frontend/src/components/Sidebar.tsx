@@ -15,6 +15,7 @@ const ICONS: Record<NavId, string> = {
   portfolio: "M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16",
   regime: "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   earnings: "M18 20V10M12 20V4M6 20v-6",
+  radar: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 12l6-6M12 2v2M2 12h2",
 };
 
 function Icon({ id }: { id: NavId }) {

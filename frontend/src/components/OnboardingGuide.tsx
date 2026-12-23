@@ -45,6 +45,14 @@ export const ONBOARDING_STEPS = [
     description: "Test simple strategies (RSI, Golden Cross, MACD) on historical prices with flat fee and slippage assumptions. Read the limitations shown with each result.",
   },
   {
+    id: "radar",
+    view: "radar",
+    targetSelector: "[data-onboarding-nav='radar']",
+    badge: "COMPANY FILINGS",
+    title: "Watch Company Filings",
+    description: "See what listed companies have just filed with NSE: results, board meetings, buybacks, dividends. Each item links to the exchange's own document.",
+  },
+  {
     id: "trackrecord",
     view: "trackrecord",
     targetSelector: "[data-onboarding-nav='trackrecord']",

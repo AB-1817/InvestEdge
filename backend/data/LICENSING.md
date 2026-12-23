@@ -11,6 +11,7 @@ showing data publicly.
 | Groww, Zerodha Kite | Optional | Stub. Never serves data. | Kite Connect is a paid personal-use API. |
 | TrueData | Intended licensed feed | Stub. Never serves data. | Vendor feeds with a redistribution clause are the route to a public launch. |
 | yfinance | Development only | Excluded when `ENVIRONMENT=production` | Unofficial scraper of Yahoo Finance. Not licensed for redistribution. |
+| NSE corporate-filing RSS | Opportunity Radar | Implemented (`backend/filings/`). Parsing tested against hand-written samples, and checked once by hand against the live feeds. | NSE publishes these as public RSS feeds. Their terms for redistributing them inside a commercial product have **not** been confirmed. Check before launch. Filings are shown with a link to NSE's own document. |
 
 ## Rules the code enforces
 - Production fails at startup unless Upstox or Angel credentials are configured, and never builds the yfinance provider.

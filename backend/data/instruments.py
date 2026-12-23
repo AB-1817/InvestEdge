@@ -58,6 +58,20 @@ class InstrumentMaster:
                 c.close()
         return self.load_rows(rows)
 
+    def name_index(self) -> Dict[str, str]:
+        """Normalised company name -> symbol, only where the name is unique in the master."""
+        from filings.feeds import normalize_name
+        seen: Dict[str, str] = {}
+        dupes: set[str] = set()
+        for sym, rec in self._by_symbol.items():
+            n = normalize_name(rec.get("name") or "")
+            if not n:
+                continue
+            if n in seen:
+                dupes.add(n)
+            seen[n] = sym
+        return {n: s for n, s in seen.items() if n not in dupes}
+
     def upstox_key(self, symbol: str) -> Optional[str]:
         s = symbol.upper()
         if s in UPSTOX_INDEX_KEYS:

@@ -14,9 +14,10 @@ flowchart TD
         AGENTS["agents_v2: root agent, six sub-agents, optional critic"]
         RAG["rag: embeddings, retriever, ingest, store"]
         DATA["data: provider service, circuit breaker, cache"]
+        FIL["filings: NSE RSS parser for the Opportunity Radar"]
         LLM["llm_client: one OpenAI-compatible client, key and provider fallback, token accounting"]
         MW --> ROUTES
-        ROUTES --> AGENTS & RAG & DATA
+        ROUTES --> AGENTS & RAG & DATA & FIL
         AGENTS --> LLM & RAG & DATA
         ROUTES --> LLM
     end
@@ -26,6 +27,7 @@ flowchart TD
     WORKER["Arq worker: outcome evaluation, RAG ingest"] --> PG & REDIS
     LLM --> GROQ["Groq (primary)"]
     LLM -. "fallback" .-> GEM["Gemini (optional)"]
+    FIL --> NSERSS["NSE corporate-filing RSS"]
     DATA --> BROKER["Upstox / Angel One (production)<br/>yfinance (development only)"]
     MW --> SUPA["Supabase: auth keys (JWKS), broker_tokens with RLS"]
     API -. "only if configured" .-> OBS["Sentry, OTLP traces"]
@@ -77,6 +79,12 @@ Documents are chunked, embedded locally with BAAI/bge-small-en-v1.5 (384 dimensi
 - **Signal ledger:** signals are written when generated; the worker later resolves outcomes against Nifty 50 at fixed horizons.
 - **Calibration:** `calibration.py` has Brier score and reliability bins. No score is yet calibrated, so none is called a probability.
 
+## Opportunity Radar
+
+`backend/filings/feeds.py` reads five NSE RSS feeds (announcements, results, board meetings, insider trading, shareholding), parses them with `defusedxml`, and returns neutral events: company, a descriptive category, the filing's own headline, publication time (IST converted to UTC) and a link to NSE's document. `GET /api/radar/filings` caches the result for five minutes, supports symbol, category and text filters, and reports which feeds failed. If every feed fails it answers 503 `unavailable`.
+
+Category rules match whole words in NSE's subject and description text. They describe the type of filing only. There is no score, sentiment or buy/sell label. Fund NAV and debt notices are tagged and hidden by default. A ticker is attached only when NSE supplies one in the text or the company name matches the instrument master exactly and uniquely, otherwise `symbol` is null. Filings are not yet indexed into RAG.
+
 ## Storage
 
 | Store | Contents |
@@ -92,6 +100,7 @@ GitHub Actions: lint and types, tests with a coverage gate, eval gate and Docker
 
 ## Not built
 
+- Filings indexed into RAG, and per-company filing history beyond the feeds' current window.
 - Per-user portfolios stored server-side.
 - Self-service account and chat deletion.
 - Corporate-action adjustment of prices.

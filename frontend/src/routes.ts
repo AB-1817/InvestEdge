@@ -1,4 +1,4 @@
-export type NavId = "home" | "chat" | "stocks" | "chart" | "news" | "backtest" | "trackrecord" | "portfolio" | "regime" | "earnings";
+export type NavId = "home" | "chat" | "stocks" | "chart" | "news" | "backtest" | "trackrecord" | "portfolio" | "regime" | "earnings" | "radar";
 
 export interface NavItem {
   id: NavId;
@@ -14,6 +14,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "chart", path: "/chart", label: "Chart Intelligence", group: "main" },
   { id: "news", path: "/news", label: "News RAG", group: "main" },
   { id: "backtest", path: "/backtest", label: "Strategy Backtester", group: "innovation" },
+  { id: "radar", path: "/radar", label: "Opportunity Radar", group: "innovation" },
   { id: "trackrecord", path: "/track-record", label: "Signal Track Record", group: "innovation" },
   { id: "portfolio", path: "/portfolio", label: "Portfolio", group: "innovation" },
   { id: "regime", path: "/regime", label: "Market Regime", group: "innovation" },

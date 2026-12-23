@@ -28,7 +28,7 @@ from observability.routes import router as metrics_router  # noqa: E402
 from rag.embeddings import get_embedding_provider  # noqa: E402
 from rag.routes import router as rag_router  # noqa: E402
 from rate_limiter import RateLimitMiddleware  # noqa: E402
-from routers import analysis, health, market, news  # noqa: E402
+from routers import analysis, health, market, news, radar  # noqa: E402
 from routes_me import router as me_router  # noqa: E402
 from routes_track_record import router as track_record_router  # noqa: E402
 from security import BodySizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
@@ -144,7 +144,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
 
 for _router in (health.router, backtest_router, chat_router, me_router, track_record_router, rag_router,
-                agents_v2_router, metrics_router, analysis.router, market.router, news.router):
+                agents_v2_router, metrics_router, analysis.router, market.router, news.router, radar.router):
     app.include_router(_router)
 
 init_telemetry(app)

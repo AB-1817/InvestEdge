@@ -29,6 +29,24 @@ test.describe("shell", () => {
     await expect(page.getByLabel("Strategy")).toContainText("RSI Mean Reversion");
   });
 
+  test("opportunity radar lists filings with a link to the source and no recommendations", async ({ page }) => {
+    await page.route("http://api.test/api/radar/filings*", (r) =>
+      r.fulfill({
+        json: {
+          status: "ok", total: 1, hidden_fund_notices: 0, note: "n", source: "NSE corporate filings (RSS)", as_of: "2026-12-23T12:00:00+00:00",
+          categories: { Buyback: 1 }, all_categories: ["Buyback"], active_companies: [{ company: "Tata Consultancy Services Limited", filings: 1 }],
+          feeds: { announcements: { label: "Announcements", ok: true, count: 1 } },
+          items: [{ id: "1", company: "Tata Consultancy Services Limited", symbol: "TCS", category: "Buyback", headline: "Buyback of equity shares",
+                    published_at: "2026-12-23T12:06:56+00:00", url: "https://nsearchives.nseindia.com/a.pdf", feed: "announcements" }],
+        },
+      }),
+    );
+    await page.goto("/radar");
+    await expect(page.getByRole("heading", { name: "Opportunity Radar" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Read the filing on NSE/ })).toHaveAttribute("href", /nseindia\.com/);
+    await expect(page.locator("body")).not.toContainText(/strong buy|bullish|bearish/i);
+  });
+
   test("portfolio starts with an empty input", async ({ page }) => {
     await page.goto("/portfolio");
     await expect(page.getByRole("textbox").first()).toHaveValue("");

@@ -32,6 +32,7 @@ RATE_LIMIT_TIERS = {
     "/api/portfolio/doctor": (15, "medium"),
     "/api/patterns": (30, "medium"),
     "/api/opportunity": (30, "medium"),
+    "/api/radar": (30, "medium"),
     "/api/portfolio": (30, "medium"),
     "/api/earnings/predict": (30, "medium"),
     "/api/market/regime": (60, "low"),

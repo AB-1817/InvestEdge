@@ -22,6 +22,7 @@ const NewsRAG = lazy(() => import("./components/NewsRAG"));
 const EarningsPredictor = lazy(() => import("./components/EarningsPredictor"));
 const MarketRegime = lazy(() => import("./components/MarketRegime"));
 const BacktestEngine = lazy(() => import("./components/BacktestEngine"));
+const OpportunityRadar = lazy(() => import("./components/OpportunityRadar"));
 const SignalTrackRecord = lazy(() => import("./components/SignalTrackRecord"));
 
 export function makeQueryClient() {
@@ -68,6 +69,7 @@ function Shell() {
               <Route path="/earnings" element={<EarningsPredictor />} />
               <Route path="/regime" element={<MarketRegime />} />
               <Route path="/backtest" element={<BacktestEngine />} />
+              <Route path="/radar" element={<OpportunityRadar />} />
               <Route path="/track-record" element={<SignalTrackRecord />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

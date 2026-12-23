@@ -29,6 +29,7 @@ dependencies = [
     "opentelemetry-sdk>=1.25.0",
     "opentelemetry-exporter-otlp-proto-http>=1.25.0",
     "opentelemetry-instrumentation-fastapi>=0.46b0",
+    "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
@@ -41,6 +42,7 @@ dev = [
     "mypy>=1.14",
     "pandas-stubs",
     "types-redis",
+    "types-defusedxml>=0.7.0.20260504",
 ]
 
 [tool.uv]
