@@ -27,8 +27,11 @@ class PatternReq(BaseModel):
 async def detect_patterns(req: PatternReq):
     ticker = nse(req.symbol)
     try:
-        df = _ohlcv(ticker, req.period)
+        # Indicators need more history than the chart shows (EMA 200, 52-week range), so fetch two years
+        # and slice the requested period for the chart and the period-specific figures.
+        df = _ohlcv(ticker, "2y")
         data_src, data_as_of = df.attrs["source"], df.attrs["as_of"]
+        view_rows = {"3mo": 63, "6mo": 126, "1y": 252}[req.period]
         close = df["close"]
         high  = df["high"]
         low   = df["low"]
@@ -49,7 +52,8 @@ async def detect_patterns(req: PatternReq):
         price_now = float(close.iloc[n])
         ema20     = float(df["ema20"].iloc[n])  if not np.isnan(df["ema20"].iloc[n]) else None
         ema50     = float(df["ema50"].iloc[n])  if not np.isnan(df["ema50"].iloc[n]) else None
-        ema200    = float(df["ema200"].iloc[n]) if not np.isnan(df["ema200"].iloc[n]) else None
+        # An EMA over fewer than 200 sessions isn't a 200-day average; leave it out rather than mislabel it.
+        ema200    = float(df["ema200"].iloc[n]) if n >= 199 and not np.isnan(df["ema200"].iloc[n]) else None
         rsi       = float(df["rsi"].iloc[n])    if not np.isnan(df["rsi"].iloc[n]) else None
         macd_h    = float(df["macd_hist"].iloc[n]) if not np.isnan(df["macd_hist"].iloc[n]) else None
         macd_hp   = float(df["macd_hist"].iloc[n-1]) if n > 0 and not np.isnan(df["macd_hist"].iloc[n-1]) else None
@@ -137,6 +141,7 @@ async def detect_patterns(req: PatternReq):
                 "desc": f"Volume {cur_vol/avg_vol:.1f}x higher than 20-day average."
             })
 
+        view = df.tail(view_rows)
         recent_low  = float(low.tail(60).min())
         recent_high = float(high.tail(60).max())
         supp = [round(recent_low, 2)]
@@ -151,20 +156,20 @@ async def detect_patterns(req: PatternReq):
         bias = "bullish" if bull_count > bear_count else ("bearish" if bear_count > bull_count else "neutral")
 
         backtest_str: str | None = None
-        oversold_pos = np.flatnonzero((df["rsi"] < 32).to_numpy())
+        oversold_pos = np.flatnonzero((view["rsi"] < 32).to_numpy())
         if len(oversold_pos) > 2:
             wins = 0
             total_ev = 0
             for pos in (int(p) for p in oversold_pos[:-1]):
-                if pos + 15 < len(df):
-                    entry_p = df["close"].iloc[pos]
-                    exit_p  = df["close"].iloc[pos + 15]
+                if pos + 15 < len(view):
+                    entry_p = view["close"].iloc[pos]
+                    exit_p  = view["close"].iloc[pos + 15]
                     if exit_p > entry_p:
                         wins += 1
                     total_ev += 1
             if total_ev > 0:
                 wr = int((wins / total_ev) * 100)
-                backtest_str = f"RSI Oversold strategy across past 6 months: {wins}/{total_ev} trades profitable (+15 days). Win rate: {wr}%."
+                backtest_str = f"RSI oversold rule over the selected {req.period.replace('mo', ' months').replace('1y', '1 year')}: {wins}/{total_ev} trades profitable (+15 days). Win rate: {wr}%."
 
         if price_now and bias in ["bullish", "bearish"]:
             try:
@@ -179,34 +184,49 @@ async def detect_patterns(req: PatternReq):
             except Exception as e:
                 logger.warning("Ledger write failed for pattern signal: %s", e)
 
-        chart_data = []
-        for idx in df.tail(60).index:
-            chart_data.append({
-                "date": idx.strftime("%d %b"),
-                "price": sf(df.loc[idx, "close"]),
-                "ema20": sf(df.loc[idx, "ema20"]),
-                "ema50": sf(df.loc[idx, "ema50"]),
-                "rsi":   sf(df.loc[idx, "rsi"]),
-                "volume": int(df.loc[idx, "volume"]) if not np.isnan(df.loc[idx, "volume"]) else 0,
-            })
+        def num(v: object) -> float | None:
+            return sf(v)
+
+        chart_data = [
+            {
+                "time": day,
+                "open": num(row["open"]), "high": num(row["high"]), "low": num(row["low"]), "close": num(row["close"]),
+                "ema20": num(row["ema20"]), "ema50": num(row["ema50"]),
+                "volume": int(row["volume"]) if not np.isnan(row["volume"]) else 0,
+            }
+            for day, (_, row) in zip(pd.DatetimeIndex(view.index).strftime("%Y-%m-%d"), view.iterrows(), strict=True)
+        ]
+        prev_close = float(close.iloc[n - 1]) if n > 0 else None
+        year = df.tail(252)
+        has_year = len(df) >= 240  # about a year of sessions; otherwise no 52-week figures
+        for sig in signals:  # the frontend's names, kept alongside the originals used by chat
+            sig["direction"], sig["detail"] = sig["bias"], sig["desc"]
 
         return {
             "symbol": ticker,
+            "display": req.symbol.upper().replace(".NS", "").replace(".BO", ""),
             "period": req.period,
             "bias": bias,
+            "bias_counts": {"bullish": bull_count, "bearish": bear_count},
             "price": {
                 "current": sf(price_now),
+                "open": num(df["open"].iloc[n]),
+                "high": num(high.iloc[n]),
+                "low": num(low.iloc[n]),
+                "change_pct": round((price_now / prev_close - 1) * 100, 2) if prev_close else None,
                 "rsi": sf(rsi),
                 "ema20": sf(ema20),
                 "ema50": sf(ema50),
                 "ema200": sf(ema200),
                 "atr": sf(atr),
+                "52w_high": num(year["high"].max()) if has_year else None,
+                "52w_low": num(year["low"].min()) if has_year else None,
             },
             "support": sorted(set(supp)),
             "resistance": sorted(set(res)),
             "signals": signals,
             "backtest": backtest_str,
-            "chart": chart_data,
+            "chart_data": chart_data,
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "source": data_src,
             "as_of": data_as_of,

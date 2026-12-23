@@ -276,6 +276,22 @@ def test_patterns_response_carries_source_and_as_of():
     assert r.json()["source"] == "test-fixture" and r.json()["as_of"].startswith("2025-01-03")
 
 
+def test_patterns_returns_what_the_chart_page_draws():
+    d = client.post("/api/patterns", json={"symbol": "RELIANCE", "period": "3mo"}).json()
+    assert d["display"] == "RELIANCE"
+    candles = d["chart_data"]
+    assert 55 <= len(candles) <= 63  # the selected period, not the two years used for indicators
+    c = candles[-1]
+    assert all(c[k] is not None for k in ("time", "open", "high", "low", "close"))
+    assert c["low"] <= min(c["open"], c["close"]) and c["high"] >= max(c["open"], c["close"])
+    p = d["price"]
+    assert p["open"] and p["high"] and p["low"] and p["change_pct"] is not None
+    assert p["ema200"] is not None and p["52w_high"] >= p["52w_low"]
+    assert set(d["bias_counts"]) == {"bullish", "bearish"}
+    for sig in d["signals"]:
+        assert sig["direction"] in ("bullish", "bearish", "neutral") and sig["detail"]
+
+
 def test_unknown_symbol_is_404():
     r = client.post("/api/patterns", json={"symbol": "NOSUCH", "period": "3mo"})
     assert r.status_code == 404
