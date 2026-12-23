@@ -1,8 +1,8 @@
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any, Literal
 import yfinance as yf
 import pandas as pd
 import numpy as np
@@ -65,6 +65,10 @@ from routes_track_record import router as track_record_router
 from ledger_service import record_investedge_signal
 from earnings_event_study import get_earnings_event_study
 from rate_limiter import RateLimitMiddleware
+from security import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from config import get_settings, validate_for_startup, testing
+from symbols import Symbol, validate_symbol, master_loaded
+from contextlib import asynccontextmanager
 
 def get_cors_origins() -> list:
     raw_env = os.getenv("CORS_ORIGINS", "").strip()
@@ -82,7 +86,17 @@ def get_cors_origins() -> list:
         "http://localhost:4173"
     ]
 
-app = FastAPI(title="StockSense AI Backend", version="2.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if not testing():
+        validate_for_startup()
+        if not master_loaded():
+            logger.warning("Instrument master not loaded: symbols are format-validated only.")
+        asyncio.create_task(_warmup_background())
+    yield
+
+
+app = FastAPI(title="StockSense AI Backend", version="2.0.0", lifespan=lifespan)
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -106,6 +120,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "Accept", "X-Requested-With"],
 )
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=get_settings().max_body_bytes)
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(backtest_router)
 app.include_router(chat_router)
@@ -157,6 +173,7 @@ async def readiness_check():
 
 @app.get("/api/earnings/event-study/{symbol}", tags=["Earnings"])
 async def earnings_event_study_endpoint(symbol: str):
+    symbol = validate_symbol(symbol)
     try:
         return get_earnings_event_study(symbol)
     except Exception as e:
@@ -165,7 +182,7 @@ async def earnings_event_study_endpoint(symbol: str):
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
 def nse(symbol: str) -> str:
-    s = symbol.upper().strip()
+    s = validate_symbol(symbol)
     if not s.endswith(".NS") and not s.endswith(".BO"):
         return s + ".NS"
     return s
@@ -212,12 +229,6 @@ def set_cached(key: str, data: Any, ttl_seconds: int = 300):
         "expires_at": time.time() + ttl_seconds
     }
 
-@app.on_event("startup")
-async def warmup_cache():
-    if os.getenv("TESTING", "0") == "1" or os.getenv("PYTEST_CURRENT_TEST"):
-        return
-    asyncio.create_task(_warmup_background())
-
 async def _warmup_background():
     try:
         await asyncio.sleep(1)
@@ -240,8 +251,8 @@ app.include_router(opportunity_radar_router)
 # ─── 1. Chart Pattern Detection (Module 2) ────────────────────────────────────
 
 class PatternReq(BaseModel):
-    symbol: str
-    period: Optional[str] = "6mo"
+    symbol: Symbol
+    period: Literal["3mo", "6mo", "1y"] = "6mo"
 
 @app.post("/api/patterns")
 async def detect_patterns(req: PatternReq):
@@ -449,7 +460,7 @@ async def detect_patterns(req: PatternReq):
 # ─── 2. Fundamental Opportunity Scanner (Module 3) ───────────────────────────
 
 class OppReq(BaseModel):
-    symbol: str
+    symbol: Symbol
 
 @app.post("/api/opportunity")
 async def fundamental_analysis(req: OppReq):
@@ -576,12 +587,12 @@ async def fundamental_analysis(req: OppReq):
 # ─── 3. Portfolio Multi-Holding Analyzer (Module 4) ───────────────────────────
 
 class Holding(BaseModel):
-    symbol: str
-    qty: int
-    avg_cost: float
+    symbol: Symbol
+    qty: int = Field(gt=0, le=10_000_000)
+    avg_cost: float = Field(gt=0, le=10_000_000)
 
 class PortfolioReq(BaseModel):
-    holdings: List[Holding]
+    holdings: List[Holding] = Field(min_length=1, max_length=50)
 
 def _fetch_single_portfolio_holding(h: Holding) -> dict:
     ticker = nse(h.symbol)
@@ -790,7 +801,7 @@ async def portfolio_doctor(req: PortfolioReq):
 @app.get("/api/orchestrate/explain/{symbol}")
 async def orchestrate_explain(symbol: str):
     try:
-        data = await get_stock_explanation(symbol)
+        data = await get_stock_explanation(validate_symbol(symbol))
         return data
     except Exception as e:
         raise HTTPException(500, f"Multi-Agent Orchestration error for {symbol}: {str(e)}")
@@ -1084,7 +1095,9 @@ async def fetch_news_feed(query: str = "", symbol: Optional[str] = None, max_art
     return all_articles[:max_articles]
 
 @app.get("/api/news")
-async def get_news(query: str = Query(default=""), symbol: Optional[str] = Query(default=None)):
+async def get_news(query: str = Query(default="", max_length=200), symbol: Optional[str] = Query(default=None)):
+    if symbol:
+        symbol = validate_symbol(symbol)
     articles = await fetch_news_feed(query, symbol, 8)
     if not articles:
         return {**unavailable("Yahoo Finance News Feed"), "query": query, "symbol": symbol, "total": 0, "articles": []}
@@ -1122,8 +1135,8 @@ async def intelligence_stream():
     return data
 
 class SynthesisReq(BaseModel):
-    query: str
-    symbol: Optional[str] = None
+    query: str = Field(min_length=1, max_length=1000)
+    symbol: Optional[Symbol] = None
 
 @app.post("/api/news/synthesize")
 async def synthesize_news(req: SynthesisReq):

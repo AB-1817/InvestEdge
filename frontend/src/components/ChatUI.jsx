@@ -4,168 +4,23 @@ import Disclaimer from "./Disclaimer";
 
 const BACKEND = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const CHAT_API = `${BACKEND}/api/chat`;
-const GROQ_MODEL = "llama-3.3-70b-versatile";
-console.log("[ChatUI] API URL:", BACKEND);
+let conversationId = null;
 
-const TOOLS = [
-  {
-    type: "function",
-    function: {
-      name: "analyze_chart_patterns",
-      description: "Fetches live NSE/BSE stock data and runs full technical analysis. Use when user asks about: chart patterns, technicals, RSI, buy/sell signals, bullish/bearish, EMA, MACD, Bollinger Bands, support/resistance.",
-      parameters: {
-        type: "object",
-        properties: {
-          symbol: { type: "string", description: "NSE/BSE stock symbol e.g. RELIANCE, HDFCBANK, INFY, TCS" },
-          period: { type: "string", enum: ["3mo", "6mo", "1y"], description: "Analysis period — use 6mo by default" },
-        },
-        required: ["symbol"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "get_fundamental_opportunity",
-      description: "Fetches fundamental data, valuation, growth, analyst consensus and news. Use for: P/E, earnings, ROE, dividends, analyst targets, balance sheet questions.",
-      parameters: {
-        type: "object",
-        properties: {
-          symbol: { type: "string", description: "NSE/BSE stock symbol" },
-        },
-        required: ["symbol"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "analyze_portfolio",
-      description: "Analyzes user's portfolio — P&L, current value, technical signals, per-holding recommendations. Use ONLY when user explicitly provides stocks with quantity and average purchase price.",
-      parameters: {
-        type: "object",
-        properties: {
-          holdings: {
-            type: "array",
-            description: "List of stock holdings",
-            items: {
-              type: "object",
-              properties: {
-                symbol: { type: "string", description: "Stock symbol e.g. RELIANCE" },
-                qty: { type: "number", description: "Number of shares held" },
-                avg_cost: { type: "number", description: "Average purchase price in INR" },
-              },
-              required: ["symbol", "qty", "avg_cost"],
-            },
-          },
-        },
-        required: ["holdings"],
-      },
-    },
-  },
-];
-
-const SYSTEM_PROMPT = `You are InvestEdge AI — a data-driven research assistant for Indian equities (NSE/BSE). You provide facts, metrics and sources for research and education. You never give investment advice or buy/sell/hold recommendations.
-
-You have three tools:
-1. analyze_chart_patterns — technical analysis of any NSE/BSE stock
-2. get_fundamental_opportunity — fundamentals, valuation, analyst targets
-3. analyze_portfolio — portfolio P&L, risk, per-holding signals
-
-ALWAYS use tools for specific stock questions. Never fabricate price data. If a tool returns "unavailable" or an error, say the data is unavailable; do not estimate it.
-
-Format:
-- **bold** key numbers and signals
-- Bullet points for signal lists
-- Cite exact numbers (RSI, P/E, % targets)
-- End technical responses with a one-line factual summary of which indicators are positive, negative or mixed. No recommendations.
-- End fundamental responses with the key metrics and risks to be aware of. No recommendations.
-- End every answer with: "For research and education only. Not investment advice."
-- Portfolio: 1-line health summary first
-
-Tone: neutral, direct, numbers-first.`;
-
-async function callTool(name, input) {
-  const endpoints = {
-    analyze_chart_patterns: "/api/patterns",
-    get_fundamental_opportunity: "/api/opportunity",
-    analyze_portfolio: "/api/portfolio",
-  };
-  const body = name === "analyze_portfolio"
-    ? { holdings: input.holdings }
-    : name === "analyze_chart_patterns"
-      ? { symbol: input.symbol, period: input.period || "6mo" }
-      : { symbol: input.symbol };
-
-  const res = await fetch(BACKEND + endpoints[name], {
+async function runAgent(message, onText, onChart, onTrace) {
+  const res = await fetch(CHAT_API, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ message, conversation_id: conversationId }),
   });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const e = await res.json().catch(() => ({ detail: "Unknown error" }));
-    return { error: e.detail || `HTTP ${res.status}` };
+    const d = data.detail;
+    throw new Error(typeof d === "string" ? d : `Request failed (${res.status})`);
   }
-  return res.json();
-}
-
-async function runAgent(messages, onText, onChart, onTrace) {
-  let history = [
-    { role: "system", content: SYSTEM_PROMPT },
-    ...messages.map(m => ({ role: m.role, content: m.content || "" })),
-  ];
-
-  for (let turn = 0; turn < 6; turn++) {
-    const res = await fetch(CHAT_API, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages: history,
-        tools: TOOLS,
-        tool_choice: "auto",
-        max_tokens: 1500,
-        temperature: 0.3,
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error?.message || `Groq API error ${res.status}`);
-    }
-
-    const data = await res.json();
-    if (data.trace_id && onTrace) onTrace(data.trace_id);
-    const choice = data.choices?.[0];
-    if (!choice) throw new Error("No response from Groq");
-
-    const msg = choice.message;
-    if (msg.content) onText(msg.content);
-
-    const toolCalls = msg.tool_calls || [];
-    if (!toolCalls.length || choice.finish_reason === "stop") break;
-
-    history.push({ role: "assistant", content: msg.content || null, tool_calls: toolCalls });
-
-    for (const tc of toolCalls) {
-      const name = tc.function.name;
-      const input = JSON.parse(tc.function.arguments || "{}");
-      const sym = input.symbol || "portfolio";
-
-      onText(`\n\n_Fetching live data for **${sym.toUpperCase().replace(".NS", "")}**..._\n\n`);
-
-      const result = await callTool(name, input);
-      if (result.chart_data?.length > 0) onChart(result);
-
-      history.push({
-        role: "tool",
-        tool_call_id: tc.id,
-        content: JSON.stringify(result),
-      });
-    }
-  }
+  conversationId = data.conversation_id;
+  if (data.trace_id && onTrace) onTrace(data.trace_id);
+  (data.charts || []).forEach(onChart);
+  onText(data.reply || "");
 }
 
 function StockChart({ data, symbol, signals }) {
@@ -387,9 +242,8 @@ export default function ChatUI() {
     const assistantIdx = base.length;
     setMessages(prev => [...prev, { role: "assistant", content: "" }]);
     try {
-      const apiMsgs = base.map(m => ({ role: m.role, content: m.content }));
       await runAgent(
-        apiMsgs,
+        q,
         (chunk) => setMessages(prev => {
           const next = [...prev];
           next[assistantIdx] = { role: "assistant", content: (next[assistantIdx]?.content || "") + chunk };

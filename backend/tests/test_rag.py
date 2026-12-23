@@ -184,6 +184,8 @@ def test_api_v2_rag_query_with_mock_llm(monkeypatch):
 def test_api_v2_rag_ingest_auth_enforcement(monkeypatch):
     """Verifies that POST /api/v2/rag/ingest enforces RAG_ADMIN_TOKEN authentication."""
     monkeypatch.setenv("RAG_ADMIN_TOKEN", "secret-token-xyz")
+    from config import reset_settings_cache
+    reset_settings_cache()
 
     # 1. Unauthorized without token
     res_unauth = client.post("/api/v2/rag/ingest", json={"symbols": ["TCS"]})

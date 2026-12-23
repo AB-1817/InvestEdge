@@ -1,3 +1,4 @@
+from symbols import Symbol
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 from datetime import datetime
@@ -14,7 +15,7 @@ class StrategyParams(BaseModel):
 
 
 class BacktestRequest(BaseModel):
-    symbol: str = Field(..., description="NSE/BSE stock ticker e.g. RELIANCE, HDFCBANK")
+    symbol: Symbol = Field(..., description="NSE/BSE stock ticker e.g. RELIANCE, HDFCBANK")
     period: str = Field(default="3y", description="Historical period: 1y, 3y, 5y, 10y")
     strategy_name: str = Field(
         default="rsi_reversion",
@@ -24,7 +25,7 @@ class BacktestRequest(BaseModel):
     position_size_pct: float = Field(default=100.0, description="Capital allocation % per trade")
     fee_pct: float = Field(default=0.10, description="Transaction fee % per side (brokerage, STT)")
     slippage_pct: float = Field(default=0.05, description="Estimated slippage % per side")
-    benchmark_symbol: str = Field(default="^NSEI", description="Benchmark symbol (e.g. ^NSEI for Nifty 50)")
+    benchmark_symbol: Symbol = Field(default="^NSEI", description="Benchmark symbol (e.g. ^NSEI for Nifty 50)")
     execution_mode: str = Field(default="next_open", description="Execution model: next_open or same_close")
     holding_days: int = Field(default=15, description="Maximum holding period in trading days")
     stop_loss_pct: Optional[float] = Field(default=5.0, description="Optional stop-loss % (e.g. 5.0 for 5%)")
@@ -92,7 +93,7 @@ class BacktestResult(BaseModel):
 
 
 class SignalEvidenceRequest(BaseModel):
-    symbol: str
+    symbol: Symbol
     signal_type: str = Field(default="RSI Oversold", description="Signal type to validate")
     period: str = Field(default="3y", description="History period")
 

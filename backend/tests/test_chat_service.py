@@ -11,10 +11,11 @@ def test_chat_proxy_missing_key(monkeypatch):
     """Verifies 503 Service Unavailable when server has no GROQ_API_KEY configured."""
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("GROQ_API_KEY_2", raising=False)
+    monkeypatch.setattr("config.Settings.model_config", {**__import__("config").Settings.model_config, "env_file": None})
 
-    payload = {
-        "messages": [{"role": "user", "content": "Hello Market Brain"}]
-    }
+    from config import reset_settings_cache
+    reset_settings_cache()
+    payload = {"message": "Hello Market Brain"}
 
     res = client.post("/api/chat", json=payload)
     assert res.status_code == 503
@@ -34,9 +35,9 @@ def test_chat_proxy_secret_boundary(monkeypatch):
     test_key = "mock_key_TEST_SECRET_DO_NOT_EXPOSE"
     monkeypatch.setenv("GROQ_API_KEY", test_key)
 
-    payload = {
-        "messages": [{"role": "user", "content": "Test"}]
-    }
+    from config import reset_settings_cache
+    reset_settings_cache()
+    payload = {"message": "Test"}
 
     res = client.post("/api/chat", json=payload)
     res_str = res.text
@@ -76,11 +77,11 @@ def test_chat_proxy_success_mocked(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", mock_post)
 
-    payload = {
-        "messages": [{"role": "user", "content": "Hello"}]
-    }
-
-    res = client.post("/api/chat", json=payload)
+    from config import reset_settings_cache
+    reset_settings_cache()
+    res = client.post("/api/chat", json={"message": "Hello"})
     assert res.status_code == 200
     data = res.json()
-    assert data["choices"][0]["message"]["content"] == "Hello! I am InvestEdge AI."
+    assert data["reply"] == "Hello! I am InvestEdge AI."
+    assert data["conversation_id"]
+    assert "Not investment advice" in data["disclaimer"]

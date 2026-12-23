@@ -12,7 +12,11 @@ Directly wraps existing production functions without duplicating business logic:
 """
 import inspect
 import logging
-from typing import Dict, Any, List, Optional, Callable
+from typing import Dict, Any, List, Optional, Callable, Type
+
+from pydantic import BaseModel, ValidationError
+
+from tool_args import ChartArgs, FundamentalArgs, NewsArgs, NoArgs, PortfolioArgs
 
 logger = logging.getLogger("investedge.agents.tools")
 
@@ -25,15 +29,24 @@ class AgentTool:
         name: str,
         description: str,
         func: Callable,
-        parameters: Dict[str, Any]
+        parameters: Dict[str, Any],
+        args_model: Optional[Type[BaseModel]] = None,
     ):
+        self.args_model = args_model
         self.name = name
         self.description = description
         self.func = func
         self.parameters = parameters
 
     async def execute(self, **kwargs) -> Any:
-        """Executes the wrapped function, handling sync/async signatures cleanly."""
+        """Validates arguments, then executes the wrapped function."""
+        if self.args_model is not None:
+            try:
+                kwargs = self.args_model(**kwargs).model_dump()
+            except ValidationError as e:
+                first = e.errors()[0]
+                loc = ".".join(str(x) for x in first.get("loc", ()))
+                return {"error": f"Invalid arguments for '{self.name}': {loc}: {first.get('msg')}"}
         try:
             if inspect.iscoroutinefunction(self.func):
                 return await self.func(**kwargs)
@@ -188,7 +201,8 @@ TOOL_CHART_PATTERNS = AgentTool(
             "period": {"type": "string", "enum": ["3mo", "6mo", "1y"], "description": "Lookback period"}
         },
         "required": ["symbol"]
-    }
+    },
+    args_model=ChartArgs
 )
 
 TOOL_FUNDAMENTAL_ANALYSIS = AgentTool(
@@ -200,14 +214,16 @@ TOOL_FUNDAMENTAL_ANALYSIS = AgentTool(
             "symbol": {"type": "string", "description": "Stock symbol (e.g. RELIANCE, HDFCBANK, TCS)"}
         },
         "required": ["symbol"]
-    }
+    },
+    args_model=FundamentalArgs
 )
 
 TOOL_MARKET_REGIME = AgentTool(
     name="get_market_regime",
     description="Classifies overall Indian market macro environment on Nifty 50 into Bull Run, Bear Phase, High Volatility, or Sideways Chop.",
     func=_tool_market_regime,
-    parameters={"properties": {}, "required": []}
+    parameters={"properties": {}, "required": []},
+    args_model=NoArgs
 )
 
 TOOL_NEWS_RAG = AgentTool(
@@ -221,7 +237,8 @@ TOOL_NEWS_RAG = AgentTool(
             "k": {"type": "integer", "description": "Number of evidence chunks to retrieve"}
         },
         "required": ["query"]
-    }
+    },
+    args_model=NewsArgs
 )
 
 TOOL_ANALYZE_PORTFOLIO = AgentTool(
@@ -245,7 +262,8 @@ TOOL_ANALYZE_PORTFOLIO = AgentTool(
             }
         },
         "required": ["holdings"]
-    }
+    },
+    args_model=PortfolioArgs
 )
 
 TOOL_RISK_ASSESSMENT = AgentTool(
@@ -268,7 +286,8 @@ TOOL_RISK_ASSESSMENT = AgentTool(
             }
         },
         "required": ["holdings"]
-    }
+    },
+    args_model=PortfolioArgs
 )
 
 ALL_TOOLS: Dict[str, AgentTool] = {

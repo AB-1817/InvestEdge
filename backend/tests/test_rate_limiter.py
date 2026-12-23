@@ -25,17 +25,8 @@ def test_rate_limit_exceeded_returns_429(monkeypatch):
 
 def test_oversized_chat_payload_rejected():
     """Verifies that oversized message lists or text are rejected with 400 Bad Request."""
-    # 1. Message list count > 30
-    oversized_msgs = [{"role": "user", "content": "hello"} for _ in range(35)]
-    res = client.post("/api/chat", json={"messages": oversized_msgs})
-    assert res.status_code == 400
-    assert "exceeds maximum limit of 30 messages" in res.json()["detail"]
-
-    # 2. Message content length > 4000 chars
-    huge_msg = [{"role": "user", "content": "A" * 5000}]
-    res2 = client.post("/api/chat", json={"messages": huge_msg})
-    assert res2.status_code == 400
-    assert "exceeds maximum limit of 4000 characters" in res2.json()["detail"]
+    res = client.post("/api/chat", json={"message": "A" * 5000})
+    assert res.status_code == 422
 
 
 def test_health_route_unlimited():
