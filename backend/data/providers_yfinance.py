@@ -41,6 +41,9 @@ class YFinanceProvider(MarketDataProvider):
             raw.columns = [c[0] for c in raw.columns]
         df = raw.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].astype(float)
         df.index = pd.DatetimeIndex(df.index).tz_localize(None)
+        df = df[df["close"].notna()]   # Yahoo adds today's row before its close is known
+        if df.empty:
+            raise SymbolNotFound(f"no closing prices for {symbol}")
         return HistoryResult(df, self.name, df.index[-1].isoformat())
 
     def quote(self, symbol: str) -> Quote:

@@ -84,9 +84,11 @@ def _fetch_single_holding_diag(h) -> Optional[dict]:
         close = df["close"]
         rsi_v = sf(_rsi(close, 14).iloc[-1])
         cur_p = sf(close.iloc[-1])
+        if not cur_p:
+            return None   # no price: never value a holding at zero; reported as unpriced by the caller
         sector = info.get("sector") or "Unknown"
         invested = qty * avg_cost
-        current = qty * (cur_p or 0)
+        current = qty * cur_p
         pnl = round(current - invested, 2)
         pnl_pct = sf(((current - invested) / invested) * 100) if invested else 0
 
@@ -137,6 +139,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
 
     diag_results = await asyncio.gather(*[_fetch_holding_with_sem(h) for h in portfolio_holdings])
     results = [r for r in diag_results if r is not None]
+    unpriced = [s for s, r in zip(symbols, diag_results, strict=True) if r is None]
 
     sector_map: dict[str, float] = {}
     total_invested = 0.0
@@ -219,6 +222,9 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
             "severity": "high",
             "detail": f"{', '.join(big_losers)} experiencing >15% unrealized drawdown.",
         })
+
+    if unpriced:
+        issues.append(f"No price available for {', '.join(unpriced)}; left out of the score, weights and sectors")
 
     score = max(0, min(100, score))
     grade = "A" if score >= 85 else "B" if score >= 70 else "C" if score >= 55 else "D"
@@ -339,6 +345,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
             "count": len(results),
         },
         "issues": issues,
+        "unpriced": unpriced,
         "suggestions": suggestions,
         "regime": regime_data,
         "allocation_summary": f"{top_sector}: {top_sector_pct}% | Top Stock: {top_holding} ({max_weight:.0f}%)" if top_sector else "Balanced",

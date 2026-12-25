@@ -383,13 +383,14 @@ def _fetch_single_portfolio_holding(h: Holding) -> dict:
             raw = _ohlcv(ticker, "3mo")
         except HTTPException:
             raw = pd.DataFrame()
+        no_price = {
+            "symbol": h.symbol, "qty": h.qty, "avg_cost": h.avg_cost,
+            "current_price": None, "invested": round(h.qty * h.avg_cost, 2),
+            "current_value": None, "pnl": None, "pnl_pct": None,
+            "signal": None, "signal_reason": "No price available",
+        }
         if raw.empty:
-            return {
-                "symbol": h.symbol, "qty": h.qty, "avg_cost": h.avg_cost,
-                "current_price": None, "invested": h.qty * h.avg_cost,
-                "current_value": None, "pnl": None, "pnl_pct": None,
-                "signal": "hold", "signal_reason": "No price data",
-            }
+            return no_price
 
         df = flatten_cols(raw)
         close = df["close"]
@@ -397,15 +398,17 @@ def _fetch_single_portfolio_holding(h: Holding) -> dict:
         low   = df["low"]
 
         cur_p = sf(close.iloc[-1])
+        if not cur_p:
+            return no_price
         rsi_v = sf(_rsi(close, 14).iloc[-1])
         e20_v = sf(_ema(close, 20).iloc[-1])
         e50_v = sf(_ema(close, 50).iloc[-1])
         atr_v = sf(_atr(high, low, close).iloc[-1])
 
         invested = round(h.qty * h.avg_cost, 2)
-        current  = round(h.qty * cur_p, 2) if cur_p else None
-        pnl      = round(current - invested, 2) if current is not None else None
-        pnl_pct  = round((pnl / invested * 100) if (invested and pnl is not None) else 0, 2)
+        current  = round(h.qty * cur_p, 2)
+        pnl      = round(current - invested, 2)
+        pnl_pct  = round(pnl / invested * 100, 2) if invested else None
 
         signal, reason = "hold", "No strong signal"
         if rsi_v:
@@ -455,8 +458,11 @@ async def analyze_portfolio(req: PortfolioReq):
 
     results = await asyncio.gather(*[_fetch_with_sem(h) for h in req.holdings])
 
-    t_invested = sum(r["invested"] for r in results if r.get("invested"))
-    t_current  = sum(r["current_value"] for r in results if r.get("current_value"))
+    # Totals compare like with like: only holdings that have a price. The rest are listed, never valued at zero.
+    priced = [r for r in results if r.get("current_value") is not None]
+    unpriced = [r["symbol"] for r in results if r.get("current_value") is None]
+    t_invested = round(sum(r["invested"] for r in priced), 2)
+    t_current  = round(sum(r["current_value"] for r in priced), 2)
     t_pnl      = round(t_current - t_invested, 2)
     t_pnl_pct  = round((t_pnl / t_invested * 100) if t_invested else 0, 2)
 
@@ -472,6 +478,8 @@ async def analyze_portfolio(req: PortfolioReq):
             "total_pnl": t_pnl,
             "total_pnl_pct": t_pnl_pct,
             "count": len(results),
+            "priced_count": len(priced),
+            "unpriced": unpriced,
         },
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }

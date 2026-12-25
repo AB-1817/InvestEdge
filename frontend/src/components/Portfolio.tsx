@@ -325,10 +325,15 @@ export default function Portfolio() {
       {data && summary && !editing && (
         <>
           <div style={{ marginBottom: 12 }}><Provenance source={data.source} asOf={data.as_of} /></div>
+          {summary.unpriced && summary.unpriced.length > 0 && (
+            <p className={css.quiet} style={{ marginBottom: 12 }}>
+              No price is available for {summary.unpriced.join(", ")}, so {summary.unpriced.length === 1 ? "it is" : "they are"} left out of the totals below.
+            </p>
+          )}
           {/* ── Summary Cards ── */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 }}>
             {[
-              { icon: ICONS.wallet,   label: "Total invested", val: `₹${summary.total_invested?.toLocaleString("en-IN")}`, sub: `Across ${summary.count} holding${summary.count === 1 ? "" : "s"}`, subColor: c("--text-secondary") },
+              { icon: ICONS.wallet,   label: "Total invested", val: `₹${summary.total_invested?.toLocaleString("en-IN")}`, sub: `Across ${summary.priced_count ?? summary.count} holding${(summary.priced_count ?? summary.count) === 1 ? "" : "s"}`, subColor: c("--text-secondary") },
               { icon: ICONS.trending, label: "Current value",  val: `₹${summary.total_current?.toLocaleString("en-IN")}`, sub: `${inProfit ? "↑ +" : "↓ "}₹${Math.abs(summary.total_pnl)?.toLocaleString("en-IN")}`, subColor: inProfit ? "var(--up)" : "var(--down)" },
               { icon: ICONS.pnl,      label: "Total P&L",      val: `${inProfit ? "+" : "−"}₹${Math.abs(summary.total_pnl ?? 0).toLocaleString("en-IN")}`, valColor: inProfit ? "var(--up)" : "var(--down)", sub: "Since you bought", subColor: c("--text-secondary") },
             ].map((s, i) => (
@@ -450,14 +455,24 @@ export default function Portfolio() {
                   </div>
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>{h.qty}</div>
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.avg_cost?.toLocaleString("en-IN")}</div>
-                  <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.current_price?.toLocaleString("en-IN")}</div>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : "−"}₹{Math.abs(h.pnl ?? 0).toLocaleString("en-IN")}</div>
-                    <div style={{ fontSize: 12, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : ""}{h.pnl_pct}%</div>
-                  </div>
-                  <div>
-                    <span title={h.signal_reason} style={{ padding: "4px 10px", borderRadius: 6, background: sig.bg, color: sig.text, fontSize: 11, fontWeight: 600 }}>{sig.label}</span>
-                  </div>
+                  {h.current_price == null ? (
+                    <>
+                      <div style={{ fontSize: 13, color: c("--text-muted") }}>Price unavailable</div>
+                      <div style={{ fontSize: 13, color: c("--text-muted") }}>Not counted</div>
+                      <div />
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: 13, color: c("--text-primary") }}>₹{h.current_price.toLocaleString("en-IN")}</div>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : "−"}₹{Math.abs(h.pnl ?? 0).toLocaleString("en-IN")}</div>
+                        <div style={{ fontSize: 12, color: pos ? "var(--up)" : "var(--down)" }}>{pos ? "+" : ""}{h.pnl_pct}%</div>
+                      </div>
+                      <div>
+                        <span title={h.signal_reason} style={{ padding: "4px 10px", borderRadius: 6, background: sig.bg, color: sig.text, fontSize: 11, fontWeight: 600 }}>{sig.label}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
                 {hasSaved && <HoldingUpdates symbol={baseSymbol(h.symbol)} updates={updatesBySymbol.get(baseSymbol(h.symbol))} loading={updates.isLoading} filingsDown={filingsDown} />}
                 </div>

@@ -97,6 +97,10 @@ class MarketDataService:
             df.index = pd.DatetimeIndex(df.index)
             return HistoryResult(df, d["source"], d["as_of"])
         r = self._run("history", symbol, lambda p: p.history(symbol, period))
+        if "close" in r.frame.columns and r.frame["close"].isna().any():
+            # Providers sometimes add today's row before the close is known; a blank close is not a price.
+            frame = r.frame[r.frame["close"].notna()]
+            r = HistoryResult(frame, r.source, frame.index[-1].isoformat() if len(frame) else r.as_of)
         self.cache.set(key, dumps({"frame": r.frame.to_json(orient="split", date_format="iso"),
                                    "source": r.source, "as_of": r.as_of}), HISTORY_TTL)
         return r

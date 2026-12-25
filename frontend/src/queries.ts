@@ -216,7 +216,7 @@ export interface HoldingRow {
 }
 export interface PortfolioResult {
   holdings: HoldingRow[];
-  summary: { total_invested: number; total_current: number; total_pnl: number; total_pnl_pct: number; count: number };
+  summary: { total_invested: number; total_current: number; total_pnl: number; total_pnl_pct: number; count: number; priced_count?: number; unpriced?: string[] };
   source?: string;
   as_of?: string;
 }
