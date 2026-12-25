@@ -180,6 +180,21 @@ def attach_symbols(items: List[Dict[str, Any]], names: Dict[str, str]) -> None:
         i["symbol"] = i.pop("symbol_hint", None) or names.get(normalize_name(i["company"]))
 
 
+def describe_error(e: BaseException) -> str:
+    """Short, user-safe reason. An HTTP refusal names its status: 403 from NSE usually means it blocks the
+    server's network (common for cloud hosts), which no retry will fix."""
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"NSE answered HTTP {e.response.status_code}"
+    if isinstance(e, httpx.TimeoutException):
+        return "NSE did not answer in time"
+    return type(e).__name__
+
+
+def failure_summary(feeds: Dict[str, Dict[str, Any]]) -> str:
+    reasons = sorted({f["error"] for f in feeds.values() if not f.get("ok") and f.get("error")})
+    return "; ".join(reasons)
+
+
 async def load_filings(names: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Fetch every feed. Returns items (newest first, de-duplicated), per-feed status and a fetch time."""
     status: Dict[str, Dict[str, Any]] = {}
@@ -188,8 +203,9 @@ async def load_filings(names: Optional[Dict[str, str]] = None) -> Dict[str, Any]
         results = await asyncio.gather(*(fetch_feed_text(client, f) for f in FEEDS), return_exceptions=True)
     for feed, res in zip(FEEDS, results, strict=True):
         if isinstance(res, BaseException):
-            logger.warning("Filings feed %s failed: %s", feed.key, type(res).__name__)
-            status[feed.key] = {"label": feed.label, "ok": False, "count": 0, "error": type(res).__name__}
+            reason = describe_error(res)
+            logger.warning("Filings feed %s failed: %s", feed.key, reason)
+            status[feed.key] = {"label": feed.label, "ok": False, "count": 0, "error": reason}
             continue
         try:
             parsed = parse_feed(feed, res)

@@ -150,3 +150,11 @@ def test_all_feeds_failing_is_503_unavailable_not_empty_success(nse):
 
 def test_requires_sign_in(nse):
     assert client.get("/api/radar/filings", headers={"Authorization": ""}).status_code == 401
+
+
+def test_a_refusal_from_nse_names_its_http_status(nse):
+    req = httpx.Request("GET", "https://nsearchives.nseindia.com/content/RSS/x.xml")
+    for k in list(nse):
+        nse[k] = httpx.HTTPStatusError("forbidden", request=req, response=httpx.Response(403, request=req))
+    d = client.get("/api/radar/filings").json()["detail"]
+    assert "NSE answered HTTP 403" in d["reason"]

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from common import get_cached, set_cached, unavailable
 from data.instruments import master
-from filings.feeds import CATEGORIES, FUNDS_AND_DEBT, SOURCE, load_filings
+from filings.feeds import CATEGORIES, FUNDS_AND_DEBT, SOURCE, failure_summary, load_filings
 from symbols import validate_symbol
 
 router = APIRouter()
@@ -23,7 +23,9 @@ async def filings_snapshot() -> Dict[str, Any]:
     if data is None:
         data = await load_filings(master.name_index())
         if not data["items"]:
-            raise HTTPException(503, detail=unavailable(SOURCE, "no filings could be retrieved from NSE"))
+            why = failure_summary(data["feeds"])
+            raise HTTPException(503, detail=unavailable(
+                SOURCE, "no filings could be retrieved from NSE" + (f" ({why})" if why else "")))
         set_cached(CACHE_KEY, data, ttl_seconds=CACHE_SECONDS)
     return data
 

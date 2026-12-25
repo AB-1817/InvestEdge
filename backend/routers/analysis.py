@@ -8,7 +8,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from common import _ohlcv, flatten_cols, nse, sf
+from common import _ohlcv, flatten_cols, nse, sf, unavailable
 from data import get_market_data
 from indicators import _atr, _bbands, _ema, _macd, _rsi
 from ledger_service import record_investedge_signal
@@ -256,6 +256,12 @@ async def fundamental_analysis(req: OppReq):
         rec          = info.get("recommendationKey", "none")
         num_analysts = info.get("numberOfAnalystOpinions", 0)
 
+        # An empty profile (what Yahoo returns when it throttles a server) is no data, not a neutral result.
+        known = ("currentPrice", "regularMarketPrice", "trailingPE", "marketCap", "sector", "returnOnEquity")
+        if not any(info.get(k) for k in known):
+            raise HTTPException(503, detail=unavailable(
+                fres.source, f"the data source returned an empty profile for {req.symbol.upper()}"))
+
         upside_pct = None
         if cur_p and target_mean and cur_p > 0:
             upside_pct = round(((target_mean - cur_p) / cur_p) * 100, 2)
@@ -358,6 +364,8 @@ async def fundamental_analysis(req: OppReq):
                 "dividend_yield": f"{div_y:.2f}%" if div_y else "N/A",
             },
             "signals": signals,
+            "source": fres.source,
+            "as_of": fres.as_of,
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
 

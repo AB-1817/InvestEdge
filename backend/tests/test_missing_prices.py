@@ -81,3 +81,16 @@ async def test_doctor_never_values_an_unpriced_holding_at_zero(blank_prices, mon
     assert not any("drawdown" in i.lower() for i in out["issues"])          # a missing price is not a 100% loss
     assert any("No price available for TCS" in i for i in out["issues"])
     assert all(v > 0 for v in out["sector_allocation"].values())
+
+
+class EmptyProfile(BlankCloses):
+    def fundamentals(self, symbol):
+        return FundamentalsResult({"trailingPegRatio": None}, self.name, "2025-01-03T10:00:00+00:00")
+
+
+def test_an_empty_company_profile_is_unavailable_not_a_neutral_result():
+    set_market_data(MarketDataService([EmptyProfile()], MemoryCache()))
+    r = TestClient(app).post("/api/opportunity", json={"symbol": "INFY"})
+    assert r.status_code == 503
+    d = r.json()["detail"]
+    assert d["status"] == "unavailable" and d["source"] and d["as_of"] and "empty profile" in d["reason"]
