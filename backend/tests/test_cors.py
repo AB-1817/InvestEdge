@@ -60,3 +60,15 @@ def test_cors_disallowed_method():
     res = client.options("/api/chat", headers=headers)
     allow_methods = res.headers.get("access-control-allow-methods", "")
     assert "TRACE" not in allow_methods
+
+
+def test_cors_allows_saving_and_deleting_a_portfolio():
+    """The browser preflights PUT and DELETE; without them the saved-portfolio buttons cannot reach the API."""
+    for method in ("PUT", "DELETE"):
+        res = client.options("/api/me/portfolio", headers={
+            "Origin": "https://invest-edge-eight.vercel.app",
+            "Access-Control-Request-Method": method,
+            "Access-Control-Request-Headers": "Content-Type, Authorization",
+        })
+        assert res.status_code == 200, method
+        assert method in res.headers.get("access-control-allow-methods", "")
