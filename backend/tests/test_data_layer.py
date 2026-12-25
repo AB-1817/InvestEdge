@@ -13,7 +13,7 @@ from data.base import DataUnavailable, HistoryResult, MarketDataProvider, NotSup
 from data.breaker import CircuitBreaker
 from data.cache import MemoryCache, RedisCache
 from data.instruments import InstrumentMaster
-from data.providers_angel import AngelProvider
+from data.providers_angel import AngelProvider, _Throttle, daily_windows, parse_scrip_master
 from data.providers_upstox import UpstoxProvider
 from data.service import MarketDataService
 from main import app
@@ -122,7 +122,7 @@ def test_angel_login_history_and_quote():
             return httpx.Response(200, json=FIX["angel_scrip_master"])
         return httpx.Response(404)
 
-    p = AngelProvider("key", "C123", "1234", "JBSWY3DPEHPK3PXP", client=_mock(handler))
+    p = AngelProvider("key", "C123", "1234", "JBSWY3DPEHPK3PXP", client=_mock(handler), sleep=lambda _: None)
     h = p.history("RELIANCE.NS", "6mo")
     assert len(h.frame) == 3 and h.source == "angel"
     q = p.quote("RELIANCE")
@@ -139,9 +139,94 @@ def test_angel_rejected_login_is_provider_error():
         return httpx.Response(200, json={"status": False, "message": "bad totp"})
 
     c = _mock(handler)
-    p = AngelProvider("key", "C123", "1234", "JBSWY3DPEHPK3PXP", client=c)
+    p = AngelProvider("key", "C123", "1234", "JBSWY3DPEHPK3PXP", client=c, sleep=lambda _: None)
     with pytest.raises(ProviderError, match="login"):
         p.history("RELIANCE", "1mo")
+
+
+def _angel(handler):
+    return AngelProvider("key", "C123", "1234", "JBSWY3DPEHPK3PXP", client=_mock(handler), sleep=lambda _: None)
+
+
+def _angel_routes(candles, logins):
+    def handler(req: httpx.Request):
+        if req.url.path.endswith("loginByPassword"):
+            logins.append(1)
+            return httpx.Response(200, json=FIX["angel_login"])
+        if "OpenAPIScripMaster" in str(req.url):
+            return httpx.Response(200, json=FIX["angel_scrip_master"])
+        if req.url.path.endswith("getCandleData"):
+            return candles(req)
+        return httpx.Response(404)
+    return handler
+
+
+def test_angel_logs_in_again_once_when_its_token_expires():
+    logins, answers = [], [httpx.Response(200, json={"status": False, "errorcode": "AG8001", "message": "Invalid Token"}),
+                           httpx.Response(200, json=FIX["angel_candles"])]
+    p = _angel(_angel_routes(lambda req: answers.pop(0), logins))
+    assert len(p.history("RELIANCE", "1mo").frame) == 3
+    assert len(logins) == 2
+
+
+def test_angel_rate_limit_does_not_throw_away_the_session():
+    logins = []
+    p = _angel(_angel_routes(lambda req: httpx.Response(403, text="Access denied because of exceeding access rate"), logins))
+    with pytest.raises(ProviderError, match="rate limit"):
+        p.history("RELIANCE", "1mo")
+    with pytest.raises(ProviderError, match="rate limit"):
+        p.history("RELIANCE", "1mo")
+    assert len(logins) == 1
+
+
+def test_angel_long_history_is_fetched_in_windows_angel_accepts():
+    windows = []
+
+    def candles(req):
+        body = json.loads(req.content)
+        windows.append((body["fromdate"], body["todate"]))
+        return httpx.Response(200, json=FIX["angel_candles"])
+
+    p = _angel(_angel_routes(candles, []))
+    assert len(p.history("RELIANCE", "10y").frame) == 3  # duplicate days collapse
+    assert len(windows) == 2
+    from datetime import datetime
+    for a, b in windows:
+        span = datetime.strptime(b[:10], "%Y-%m-%d") - datetime.strptime(a[:10], "%Y-%m-%d")
+        assert span.days < 2000
+
+
+def test_daily_windows_cover_the_range_without_gaps():
+    from datetime import datetime, timedelta
+    end = datetime(2026, 1, 1)
+    w = daily_windows(end, 5000)
+    assert w[0][0] == end - timedelta(days=5000) and w[-1][1] == end
+    from itertools import pairwise
+    for (_, stop), (start, _) in pairwise(w):
+        assert start == stop + timedelta(days=1)
+
+
+def test_scrip_master_keeps_only_nse_equities():
+    text = json.dumps([
+        {"token": "2885", "symbol": "RELIANCE-EQ", "name": "RELIANCE", "exch_seg": "NSE"},
+        {"exch_seg": "BSE", "symbol": "RELIANCE-EQ", "token": "500325"},
+        {"token": "999", "symbol": "RELIANCE24DECFUT", "exch_seg": "NFO"},
+        {"token": "1", "symbol": "M&M-EQ", "exch_seg": "NSE", "name": "M&M {old}"},
+    ], indent=1)
+    assert parse_scrip_master(text) == {"RELIANCE": "2885"}  # malformed row skipped, not fatal
+
+
+def test_throttle_spaces_calls():
+    t, slept = [0.0], []
+
+    def sleep(d):
+        slept.append(round(d, 2))
+        t[0] += d
+
+    th = _Throttle(0.34, clock=lambda: t[0], sleep=sleep)
+    for _ in range(3):
+        th.wait()
+    assert slept == [0.34, 0.34]
 
 
 # ── Circuit breaker ──────────────────────────────────────────────────────────
