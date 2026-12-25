@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { NAV_GROUPS, NAV_ITEMS, type NavGroup, type NavId } from "../routes";
 import { useTheme } from "../theme";
@@ -55,6 +55,35 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
+/** Where the active tab sits inside the pill, so one highlight can travel between destinations. */
+function useActiveMark(pathname: string) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [mark, setMark] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    const ul = ref.current;
+    if (!ul) return;
+    const measure = () => {
+      const a = ul.querySelector<HTMLElement>(`.${s.tabActive}`);
+      const base = ul.parentElement?.getBoundingClientRect();
+      if (!a || !base) return setMark(null);
+      const r = a.getBoundingClientRect();
+      setMark(r.width ? { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height } : null);
+    };
+    measure();
+    // Slide only after the first placement, so the highlight doesn't fly in from the edge on load.
+    const raf = requestAnimationFrame(() => setReady(true));
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(ul);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+    };
+  }, [pathname]);
+  return { ref, mark, ready };
+}
+
 export default function TopNav({ user, onSignOut }: Props) {
   const { dark, toggle } = useTheme();
   const { pathname } = useLocation();
@@ -62,6 +91,8 @@ export default function TopNav({ user, onSignOut }: Props) {
   const barRef = useRef<HTMLElement>(null);
   const panelId = useId();
   const close = () => setMenu(null);
+
+  const active = useActiveMark(pathname);
 
   useEffect(() => setMenu(null), [pathname]);
   useDismiss(menu !== null, close, barRef);
@@ -77,7 +108,16 @@ export default function TopNav({ user, onSignOut }: Props) {
         </Link>
 
         <nav className={s.center} aria-label="Primary">
-          <ul className={s.pill}>
+          <span
+            aria-hidden="true"
+            className={`${s.mark} ${active.ready ? s.markReady : ""}`}
+            style={
+              active.mark
+                ? ({ "--x": `${active.mark.x}px`, "--y": `${active.mark.y}px`, width: active.mark.w, height: active.mark.h } as CSSProperties)
+                : { opacity: 0 }
+            }
+          />
+          <ul ref={active.ref} className={s.pill}>
             {BAR.map((g) =>
               g.items.length === 1 ? (
                 <li key={g.id}>

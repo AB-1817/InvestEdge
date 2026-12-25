@@ -64,6 +64,7 @@ function Shell() {
       <main id="main" className="main-content" tabIndex={-1}>
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<Loading />}>
+            <div className="route-stage" key={location.pathname}>
             <Routes>
               <Route path="/" element={<Dashboard onNav={onNav} />} />
               <Route path="/chat" element={<ChatUI />} />
@@ -78,6 +79,7 @@ function Shell() {
               <Route path="/track-record" element={<SignalTrackRecord />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </div>
           </Suspense>
         </ErrorBoundary>
       </main>

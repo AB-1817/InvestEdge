@@ -16,17 +16,42 @@
 .up { color: var(--up); }
 .down { color: var(--down); }
 
-.tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--surface-soft); border: 1px solid var(--hairline-soft); flex-shrink: 0; }
-.tab { min-width: 44px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--body); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+/* Range tabs: equal widths so one pill can slide under the chosen range. */
+.tabs { --tab: 48px; --gap: 2px; position: relative; display: flex; gap: var(--gap); padding: 3px; border-radius: var(--r-pill); background: var(--surface-soft); border: 1px solid var(--hairline-soft); flex-shrink: 0; }
+.slider {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: var(--tab);
+  height: 32px;
+  border-radius: var(--r-pill);
+  background: var(--canvas);
+  box-shadow: 0 1px 2px rgba(10, 11, 13, 0.08), 0 0 0 1px var(--hairline-soft);
+  transform: translateX(calc(var(--at, 0) * (var(--tab) + var(--gap))));
+  transition: transform 0.32s var(--ease-move);
+}
+[data-theme="dark"] .slider { background: var(--surface-strong); box-shadow: none; }
+.tab { position: relative; width: var(--tab); height: 32px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--body); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: color 0.2s ease; }
 .tab:hover { color: var(--ink); }
-.tabOn { background: var(--canvas); color: var(--ink); box-shadow: 0 1px 2px rgba(10, 11, 13, 0.08), 0 0 0 1px var(--hairline-soft); }
-[data-theme="dark"] .tabOn { background: var(--surface-strong); box-shadow: none; }
+.tabOn { color: var(--ink); }
 
 .chartWrap { position: relative; }
 .chart { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; }
 .grid { stroke: var(--hairline-soft); stroke-width: 1; }
 .axis { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
 .line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+
+/* The chart is plotted, not shown: the line draws left to right, the fill settles under it,
+   then the last close lands. Replays when the range changes (the chart is keyed on it). */
+.line { stroke-dasharray: 1 1; animation: draw 1.15s var(--ease-move) 0.1s backwards; }
+.area { animation: fadeIn 0.7s ease 0.75s backwards; }
+.end { transition: opacity 0.15s ease; }
+.end .dot { transform-box: fill-box; transform-origin: center; animation: land 0.42s var(--ease-out) 1.15s backwards; }
+.ring { fill: none; stroke: var(--primary); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; opacity: 0; animation: ring 1.1s var(--ease-out) 1.3s; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes land { from { transform: scale(0); } 70% { transform: scale(1.25); } to { transform: scale(1); } }
+@keyframes ring { from { opacity: 0.45; transform: scale(1); } to { opacity: 0; transform: scale(3.4); } }
 .dot { fill: var(--primary); stroke: var(--bg-elevated); stroke-width: 2; }
 .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .tip {
@@ -44,13 +69,14 @@
   font-size: 11px;
   white-space: nowrap;
   pointer-events: none;
+  animation: fadeIn 0.12s ease;
 }
 .tip .mono { font-size: 13px; font-weight: 600; }
 
 .empty { height: 200px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-md); background: var(--surface-soft); padding: 24px; text-align: center; }
 .empty p { font-size: 14px; line-height: 1.5; color: var(--body); max-width: 34ch; }
 .skeleton { width: 100%; height: 100%; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--surface-soft), var(--surface-strong), var(--surface-soft)); background-size: 800px 100%; animation: shimmer 1.4s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skeleton, .line, .area, .end .dot, .ring { animation: none; } .slider { transition: none; } }
 
 .meta { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline-soft); font-size: 12px; color: var(--muted); }
 .meta .mono { font-size: 12px; overflow-wrap: anywhere; }

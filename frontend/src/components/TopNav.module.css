@@ -21,7 +21,7 @@
 .brand { text-decoration: none; justify-self: start; border-radius: var(--r-sm); }
 
 /* Centre: one pill holding the four destinations */
-.center { justify-self: center; }
+.center { justify-self: center; position: relative; }
 .pill { list-style: none; display: flex; align-items: center; gap: 2px; padding: 4px; margin: 0; border-radius: var(--r-pill); background: var(--surface-soft); border: 1px solid var(--hairline-soft); }
 .tab {
   display: inline-flex;
@@ -39,10 +39,26 @@
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
+  position: relative;
+  z-index: 1;
+  transition: color 0.2s ease;
 }
 .tab:hover { color: var(--ink); }
-.tabActive { background: var(--canvas); color: var(--ink); box-shadow: 0 1px 2px rgba(10, 11, 13, 0.08), 0 0 0 1px var(--hairline-soft); }
-[data-theme="dark"] .tabActive { background: var(--surface-strong); box-shadow: none; }
+.tabActive { color: var(--ink); }
+/* The active highlight is one element that travels to whichever tab is current. */
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--r-pill);
+  background: var(--canvas);
+  box-shadow: 0 1px 2px rgba(10, 11, 13, 0.08), 0 0 0 1px var(--hairline-soft);
+  transform: translate(var(--x, 0), var(--y, 0));
+  pointer-events: none;
+}
+.markReady { transition: transform 0.4s var(--ease-move), width 0.4s var(--ease-move), opacity 0.2s ease; }
+[data-theme="dark"] .mark { background: var(--surface-strong); box-shadow: none; }
 .tabOpen { color: var(--ink); }
 .chev { display: inline-flex; color: var(--muted); transition: transform 0.15s ease; }
 .tabOpen .chev { transform: rotate(180deg); }
@@ -154,4 +170,4 @@
   .burger { display: inline-flex; }
 }
 @media (min-width: 901px) { .sheet { display: none !important; } }
-@media (prefers-reduced-motion: reduce) { .panelOpen, .accountPanel.panelOpen { animation: none; } .chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .panelOpen, .accountPanel.panelOpen { animation: none; } .chev, .markReady { transition: none; } }

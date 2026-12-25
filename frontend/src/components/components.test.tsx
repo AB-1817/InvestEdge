@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderMarkdown } from "./ChatUI";
 import { parseHoldings } from "./Portfolio";
+import Tick from "./ui/Tick";
 
 describe("parseHoldings", () => {
   it("parses symbol, integer quantity and cost, ignoring junk lines", () => {
@@ -43,5 +44,24 @@ describe("renderMarkdown", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(container.textContent).toContain("<img");
+  });
+});
+
+describe("Tick", () => {
+  const fmt = (n: number) => n.toFixed(2);
+
+  it("shows the first value as is, then rolls to a new one and marks the direction", async () => {
+    const { container, rerender } = render(<Tick value={100} format={fmt} />);
+    const el = () => container.querySelector("span")!;
+    expect(el().textContent).toBe("100.00");
+    expect(el().className).toBe("");
+
+    rerender(<Tick value={90} format={fmt} />);
+    expect(el().className).toContain("tick-down");
+    await waitFor(() => expect(el().textContent).toBe("90.00"));
+
+    rerender(<Tick value={95} format={fmt} />);
+    expect(el().className).toContain("tick-up");
+    await waitFor(() => expect(el().textContent).toBe("95.00"));
   });
 });

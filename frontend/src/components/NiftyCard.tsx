@@ -3,6 +3,7 @@ import { isUnavailable } from "../api";
 import { formatAsOf } from "../lib/format";
 import { useNiftyHistory, type NiftyHistory, type NiftyRange } from "../queries";
 import s from "./NiftyCard.module.css";
+import Tick from "./ui/Tick";
 
 const RANGES: { id: NiftyRange; label: string }[] = [
   { id: "1mo", label: "1M" },
@@ -88,20 +89,22 @@ function Chart({ data, range }: { data: NiftyHistory; range: NiftyRange }) {
             <text x={W - PAD.right + 10} y={geo.y(v) + 4} className={s.axis}>{short(v)}</text>
           </g>
         ))}
-        <path d={geo.area} fill={`url(#${gid})`} />
-        <path d={geo.line} className={s.line} />
+        <path d={geo.area} fill={`url(#${gid})`} className={s.area} />
+        <path d={geo.line} pathLength={1} className={s.line} />
         {geo.xTicks.map((i, k) => (
           <text key={i} x={geo.x(i)} y={H - 6} className={s.axis} textAnchor={k === 0 ? "start" : k === 4 ? "end" : "middle"}>
             {dateLabel(data.points[i]!.date, range)}
           </text>
         ))}
-        {hp && hover !== null ? (
+        <g className={s.end} style={{ opacity: hp ? 0 : 1 }}>
+          <circle cx={geo.x(last)} cy={geo.y(data.points[last]!.close)} r="4" className={s.ring} />
+          <circle cx={geo.x(last)} cy={geo.y(data.points[last]!.close)} r="4" className={s.dot} />
+        </g>
+        {hp && hover !== null && (
           <g>
             <line x1={geo.x(hover)} x2={geo.x(hover)} y1={PAD.top} y2={PAD.top + geo.ih} className={s.cross} />
             <circle cx={geo.x(hover)} cy={geo.y(hp.close)} r="4.5" className={s.dot} />
           </g>
-        ) : (
-          <circle cx={geo.x(last)} cy={geo.y(data.points[last]!.close)} r="4" className={s.dot} />
         )}
       </svg>
       {hp && (
@@ -129,7 +132,7 @@ export default function NiftyCard() {
           </div>
           {ok ? (
             <div className={s.valueRow}>
-              <span className={s.value}>{inr(d.last_close)}</span>
+              <Tick className={s.value} value={d.last_close} format={inr} />
               <span className={d.day_change_pct >= 0 ? s.up : s.down}>
                 {d.day_change_pct >= 0 ? "+" : "−"}{Math.abs(d.day_change_pct).toFixed(2)}%
               </span>
@@ -140,7 +143,8 @@ export default function NiftyCard() {
             </div>
           )}
         </div>
-        <div className={s.tabs} role="group" aria-label="Range">
+        <div className={s.tabs} role="group" aria-label="Range" style={{ "--at": RANGES.findIndex((r) => r.id === range) } as React.CSSProperties}>
+          <span className={s.slider} aria-hidden="true" />
           {RANGES.map((r) => (
             <button key={r.id} type="button" aria-pressed={range === r.id} className={`${s.tab} ${range === r.id ? s.tabOn : ""}`} onClick={() => setRange(r.id)}>
               {r.label}
@@ -150,7 +154,7 @@ export default function NiftyCard() {
       </div>
 
       {ok ? (
-        <Chart data={d} range={range} />
+        <Chart key={range} data={d} range={range} />
       ) : (
         <div className={s.empty}>
           {q.isLoading ? (

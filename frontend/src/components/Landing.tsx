@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { NAV_GROUPS, NAV_ITEMS } from "../routes";
 import { useTheme } from "../theme";
@@ -35,15 +36,42 @@ const FAQ = [
   { q: "Is this investment advice?", a: "No. InvestEdge is not registered with SEBI as a Research Analyst or Investment Adviser. It shows data, indicators and summaries to support your own decisions." },
   { q: "Can the AI get things wrong?", a: "Yes. Summaries are written by a language model from the sources shown next to them. Check anything important against the source before relying on it." },
   { q: "What happens when data is missing?", a: "You see “Data unavailable” with the source that was tried and when. The app never fills the gap with an estimate or an old cached figure presented as current." },
-  { q: "Do you keep my portfolio?", a: "Holdings typed into the Portfolio tool are processed for that request and not saved to a portfolio table. Chat messages are stored so a conversation keeps its context." },
+  { q: "Do you keep my portfolio?", a: "Only if you choose to save it. Saved holdings are stored against your account so the Portfolio page can show their headlines and filings, and you can delete them there at any time. Chat messages are stored so a conversation keeps its context." },
 ];
+
+/** Sections settle in once as they scroll into view. Without IntersectionObserver, or with reduced motion, nothing is hidden. */
+function useReveal() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!root || still || typeof IntersectionObserver === "undefined") return;
+    root.dataset.motion = "on";
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          (e.target as HTMLElement).dataset.in = "";
+          io.unobserve(e.target);
+        }
+      },
+      { rootMargin: "0px 0px -10% 0px", threshold: 0.12 },
+    );
+    root.querySelectorAll("[data-reveal]").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+  return ref;
+}
+
+const order = (i: number) => ({ "--i": i }) as CSSProperties;
 
 export default function Landing() {
   const { dark, toggle } = useTheme();
+  const page = useReveal();
   const groups = NAV_GROUPS.filter((g) => g.id !== "home").map((g) => ({ ...g, items: NAV_ITEMS.filter((n) => n.group === g.id) }));
 
   return (
-    <div className={s.page}>
+    <div className={s.page} ref={page}>
       <SkipLink target="top" />
       <header className={s.nav}>
         <div className={s.navInner}>
@@ -83,13 +111,13 @@ export default function Landing() {
         </section>
 
         <section id="how" className={s.section} aria-labelledby="how-h">
-          <div className={s.sectionHead}>
+          <div className={s.sectionHead} data-reveal>
             <h2 id="how-h" className={s.h2}>A research session, start to finish</h2>
             <p className={s.sub}>Five tools, used in the order most people reach for them.</p>
           </div>
-          <ol className={s.steps}>
+          <ol className={s.steps} data-reveal>
             {STEPS.map((st, i) => (
-              <li key={st.title} className={s.step}>
+              <li key={st.title} className={s.step} style={order(i)}>
                 <span className={s.stepNo}>{i + 1}</span>
                 <h3 className={s.stepTitle}>{st.title}</h3>
                 <p className={s.stepBody}>{st.body}</p>
@@ -101,12 +129,12 @@ export default function Landing() {
 
         <section id="tools" className={`${s.section} ${s.cream}`} aria-labelledby="tools-h">
           <div className={s.sectionInner}>
-            <div className={s.sectionHead}>
+            <div className={s.sectionHead} data-reveal>
               <h2 id="tools-h" className={s.h2}>Every tool, grouped by what you're doing</h2>
             </div>
             <div className={s.toolCols}>
-              {groups.map((g) => (
-                <div key={g.id}>
+              {groups.map((g, i) => (
+                <div key={g.id} data-reveal style={order(i)}>
                   <h3 className={s.colHead}>{g.label}</h3>
                   <ul className={s.toolList}>
                     {g.items.map((t) => (
@@ -129,10 +157,10 @@ export default function Landing() {
 
         <section id="principles" className={s.ink} aria-labelledby="pr-h">
           <div className={s.sectionInner}>
-            <h2 id="pr-h" className={s.inkTitle}>What InvestEdge won't do</h2>
-            <div className={s.principles}>
-              {PRINCIPLES.map((p) => (
-                <div key={p.title} className={s.principle}>
+            <h2 id="pr-h" className={s.inkTitle} data-reveal>What InvestEdge won't do</h2>
+            <div className={s.principles} data-reveal>
+              {PRINCIPLES.map((p, i) => (
+                <div key={p.title} className={s.principle} style={order(i)}>
                   <h3>{p.title}</h3>
                   <p>{p.body}</p>
                 </div>
@@ -143,13 +171,13 @@ export default function Landing() {
 
         <section id="data" className={s.section} aria-labelledby="data-h">
           <div className={s.split}>
-            <div>
+            <div data-reveal>
               <h2 id="data-h" className={s.h2}>Where the data comes from</h2>
               <p className={s.sub}>Named sources, not “proprietary data”. If one of them is down, the screens that use it say so.</p>
             </div>
-            <dl className={s.sources}>
-              {SOURCES.map((x) => (
-                <div key={x.what} className={s.sourceRow}>
+            <dl className={s.sources} data-reveal>
+              {SOURCES.map((x, i) => (
+                <div key={x.what} className={s.sourceRow} style={order(i)}>
                   <dt>{x.what}</dt>
                   <dd>{x.from}</dd>
                 </div>
@@ -160,8 +188,8 @@ export default function Landing() {
 
         <section id="faq" className={s.section} aria-labelledby="faq-h">
           <div className={s.split}>
-            <h2 id="faq-h" className={s.h2}>Questions people ask first</h2>
-            <div className={s.faq}>
+            <h2 id="faq-h" className={s.h2} data-reveal>Questions people ask first</h2>
+            <div className={s.faq} data-reveal>
               {FAQ.map((f) => (
                 <details key={f.q} className={s.qa}>
                   <summary>{f.q}</summary>
@@ -172,7 +200,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className={s.final} aria-labelledby="final-h">
+        <section className={s.final} aria-labelledby="final-h" data-reveal>
           <h2 id="final-h" className={s.finalTitle}>Start with today's filings.</h2>
           <p className={s.sub}>An account takes an email and a password.</p>
           <div className={s.ctas}>

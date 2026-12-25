@@ -44,6 +44,7 @@
 .vs { color: var(--on-dark-soft); font-weight: 400; font-family: var(--font-sans); }
 .up { color: #3ccf8e; }
 .down { color: #ff6b76; }
+.hero { --tick-up: #3ccf8e; --tick-down: #ff6b76; }
 .indexMeta { margin-top: auto; padding-top: 16px; font-size: 12px; color: var(--on-dark-soft); opacity: 0.8; overflow-wrap: anywhere; }
 
 /* Shared state components, recoloured for the dark band */
@@ -107,3 +108,4 @@
 
 :global([data-theme="dark"]) .hero .up { color: #0a7c4a; }
 :global([data-theme="dark"]) .hero .down { color: #c8202e; }
+:global([data-theme="dark"]) .hero { --tick-up: #0a7c4a; --tick-down: #c8202e; }

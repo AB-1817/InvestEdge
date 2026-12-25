@@ -6,6 +6,7 @@ import { NAV_GROUPS, NAV_ITEMS } from "../routes";
 import s from "./Dashboard.module.css";
 import Disclaimer from "./Disclaimer";
 import { EmptyState, ErrorState, Loading, Provenance, UnavailableState } from "./ui/States";
+import Tick from "./ui/Tick";
 
 const DEFAULT_FILINGS = { symbol: "", category: "", q: "", includeFunds: false };
 
@@ -34,7 +35,9 @@ function IndexCard({ label, quote, loading }: { label: string; quote: IndexResul
   return (
     <div className={s.index}>
       <div className={s.indexLabel}>{label}</div>
-      <div className={`${s.indexValue} num`}>{quote.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
+      <div className={`${s.indexValue} num`}>
+        <Tick value={quote.price} format={(n) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 })} />
+      </div>
       <div className={`${s.change} num ${up ? s.up : s.down}`}>
         <span aria-hidden="true">{up ? "▲" : "▼"}</span> {up ? "+" : ""}
         {quote.change_pct.toFixed(2)}%<span className={s.vs}> vs previous close</span>
