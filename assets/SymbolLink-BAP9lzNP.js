@@ -1,0 +1,1 @@
+import{p as i,s as r,j as a,L as t,v as e}from"./index-Dt8sSHFQ.js";function l({symbol:n,className:o}){const s=i(n);return r(s)?a.jsx(t,{to:e(s),className:`symbol-link ${o??""}`,children:s}):a.jsx("span",{className:o,children:n})}export{l as S};
