@@ -1,4 +1,4 @@
-export type NavId = "home" | "chat" | "company" | "news" | "backtest" | "trackrecord" | "portfolio" | "regime" | "earnings" | "radar";
+export type NavId = "home" | "chat" | "company" | "funds" | "news" | "backtest" | "trackrecord" | "portfolio" | "regime" | "earnings" | "radar";
 
 export interface NavItem {
   id: NavId;
@@ -23,6 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "chat", path: "/chat", label: "Market Brain", group: "research", blurb: "Ask a question; answers cite the sources they used." },
   { id: "radar", path: "/radar", label: "Opportunity Radar", group: "research", blurb: "What listed companies just told the exchange." },
   { id: "company", path: "/company", label: "Companies", group: "research", blurb: "Price, indicators, fundamentals, headlines and filings for one company." },
+  { id: "funds", path: "/funds", label: "Mutual funds", group: "research", blurb: "Every open fund, how it compares with its category, and the ones you hold." },
   { id: "news", path: "/news", label: "News", group: "research", blurb: "Recent headlines and questions answered from them." },
   { id: "backtest", path: "/backtest", label: "Strategy Backtester", group: "test", blurb: "Run a trading rule over past prices, costs included." },
   { id: "trackrecord", path: "/track-record", label: "Track record", group: "test", blurb: "Every signal this app has shown, and what happened next." },

@@ -3,9 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { companyPath, recentCompanies, useSettled } from "../lib/symbol";
 import { useFindSymbol, useSymbolSearch } from "../queries";
 import { NAV_ITEMS } from "../routes";
+import { useFundSearch } from "./funds/api";
+import { fundPath } from "./funds/words";
 import css from "./ui/search.module.css";
 
-interface Item { key: string; group: "Companies" | "Recent" | "Pages"; title: string; sub: string; path: string }
+interface Item { key: string; group: "Companies" | "Funds" | "Recent" | "Pages"; title: string; sub: string; path: string }
 
 /** Jump to any company or screen from the keyboard. */
 export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -18,6 +20,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
   const typed = value.trim();
   const settled = useSettled(typed);
   const search = useSymbolSearch(settled);
+  const funds = useFundSearch(open ? settled : "");
   const find = useFindSymbol();
   const current = !typed || (settled === typed && !search.isPlaceholderData && !search.isFetching);
 
@@ -38,8 +41,10 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
       : open ? recentCompanies().slice(0, 5).map((c) => ({ key: `r-${c}`, group: "Recent", title: c, sub: "Company page", path: companyPath(c) })) : [];
     const pages: Item[] = NAV_ITEMS.filter((n) => !needle || `${n.label} ${n.blurb}`.toLowerCase().includes(needle))
       .map((n) => ({ key: `p-${n.id}`, group: "Pages", title: n.label, sub: n.blurb, path: n.path }));
-    return [...companies, ...pages];
-  }, [typed, search.data, open]);
+    const matches: Item[] = typed
+      ? (funds.data?.results ?? []).slice(0, 5).map((f) => ({ key: `f-${f.code}`, group: "Funds", title: f.name, sub: f.category, path: fundPath(f.code) })) : [];
+    return [...companies, ...matches, ...pages];
+  }, [typed, search.data, funds.data, open]);
 
   function go(path: string | undefined) {
     if (!path) return;
@@ -67,9 +72,9 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
   }
 
   return (
-    <dialog ref={ref} className={css.palette} aria-label="Go to a company or page" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
-      <input className={css.paletteInput} autoFocus role="combobox" aria-expanded="true" aria-controls={`${id}-l`} aria-label="Search companies and pages"
-        aria-activedescendant={items[active] ? `${id}-${active}` : undefined} placeholder="Search companies and pages" autoComplete="off" spellCheck={false}
+    <dialog ref={ref} className={css.palette} aria-label="Go to a company, fund or page" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+      <input className={css.paletteInput} autoFocus role="combobox" aria-expanded="true" aria-controls={`${id}-l`} aria-label="Search companies, funds and pages"
+        aria-activedescendant={items[active] ? `${id}-${active}` : undefined} placeholder="Search companies, funds and pages" autoComplete="off" spellCheck={false}
         value={value} onChange={(e) => { setValue(e.target.value); setActive(0); }} onKeyDown={onKey} />
       <ul ref={list} id={`${id}-l`} role="listbox" aria-label="Results" className={css.paletteList}>
         {items.map((it, i) => (

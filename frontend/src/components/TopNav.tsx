@@ -10,6 +10,7 @@ export const ICONS: Record<NavId, string> = {
   home: "M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z",
   chat: "M20 14.5a2 2 0 0 1-2 2H8.5L4 20V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z",
   company: "M3 17l5-6 4 3 5-7 4 4",
+  funds: "M12 3v9h9M20 15.5A9 9 0 1 1 8.5 4",
   news: "M5 4h11a1 1 0 0 1 1 1v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM17 9h3v10a2 2 0 0 1-2 2M8 8h5M8 12h5M8 16h3",
   backtest: "M12 8v4l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4",
   trackrecord: "M9 11l2.5 2.5L16 9M5 4h14v16H5z",
@@ -177,7 +178,7 @@ export default function TopNav({ user, onSignOut }: Props) {
         </nav>
 
         <div className={s.right}>
-          <button type="button" className={s.search} aria-label="Search companies and pages" aria-keyshortcuts="Control+K Meta+K" onClick={() => { close(); setSearching(true); }}>
+          <button type="button" className={s.search} aria-label="Search companies, funds and pages" aria-keyshortcuts="Control+K Meta+K" onClick={() => { close(); setSearching(true); }}>
             <Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />
             <span>Search</span>
             <kbd>Ctrl K</kbd>

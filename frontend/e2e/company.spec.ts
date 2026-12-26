@@ -49,9 +49,9 @@ test("Ctrl+K jumps to a company or a page", async ({ page, isMobile }) => {
   test.skip(!!isMobile, "keyboard shortcut");
   await setup(page, base);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Search companies and pages" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search companies, funds and pages" })).toBeVisible();
   await page.keyboard.press("Control+k");
-  const box = page.getByRole("combobox", { name: "Search companies and pages" });
+  const box = page.getByRole("combobox", { name: "Search companies, funds and pages" });
   await box.fill("track rec");
   await box.press("Enter");
   await expect(page).toHaveURL(/\/track-record$/);

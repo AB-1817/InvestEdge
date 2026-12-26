@@ -142,6 +142,23 @@ class PortfolioVisit(Base):
     last_seen_at: Mapped[datetime] = mapped_column(TS)
 
 
+class SavedFund(Base):
+    """One mutual fund a user holds. Personal data, scoped like SavedHolding."""
+    __tablename__ = "saved_funds"
+    __table_args__ = (
+        UniqueConstraint("user_id", "scheme_code", name="uq_saved_funds_user_scheme"),
+        CheckConstraint("units > 0", name="units_positive"),
+        CheckConstraint("avg_nav > 0", name="avg_nav_positive"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    scheme_code: Mapped[int] = mapped_column(Integer)
+    units: Mapped[float] = mapped_column(Float)
+    avg_nav: Mapped[float] = mapped_column(Float)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
 EMBED_DIM = 384
 
 

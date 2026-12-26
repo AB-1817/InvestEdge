@@ -23,12 +23,14 @@ from data.base import DataUnavailable  # noqa: E402
 from data.instruments import master as instrument_master  # noqa: E402
 from db.bootstrap import ensure_schema  # noqa: E402
 from db.session import dispose_engine  # noqa: E402
+from funds.amfi import directory as fund_directory  # noqa: E402
 from logging_setup import RequestContextMiddleware, configure_logging, request_id_var  # noqa: E402
 from observability.routes import router as metrics_router  # noqa: E402
 from rag.embeddings import get_embedding_provider  # noqa: E402
 from rag.routes import router as rag_router  # noqa: E402
 from rate_limiter import RateLimitMiddleware  # noqa: E402
 from routers import analysis, health, market, news, radar, search  # noqa: E402
+from routes_funds import router as funds_router  # noqa: E402
 from routes_me import router as me_router  # noqa: E402
 from routes_portfolio import router as portfolio_router  # noqa: E402
 from routes_track_record import router as track_record_router  # noqa: E402
@@ -107,6 +109,10 @@ async def _warmup_background() -> None:
         await news.fetch_news_feed("", None, 8)
     except Exception as e:
         logger.warning("Warmup notice: %s", e)
+    try:
+        await asyncio.to_thread(fund_directory.schemes)
+    except Exception as e:
+        logger.warning("Mutual fund list not loaded: %s", e)
 
 
 def _cors_for(request: Request) -> dict[str, str]:
@@ -151,7 +157,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 app.add_middleware(RequestContextMiddleware)
 
-for _router in (health.router, backtest_router, chat_router, me_router, portfolio_router, track_record_router, rag_router,
+for _router in (health.router, backtest_router, chat_router, me_router, portfolio_router, funds_router, track_record_router, rag_router,
                 agents_v2_router, metrics_router, analysis.router, market.router, news.router, radar.router,
                 search.router):
     app.include_router(_router)

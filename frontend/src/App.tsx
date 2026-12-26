@@ -20,6 +20,8 @@ const ChatUI = lazy(() => import("./components/ChatUI"));
 const Company = lazy(() => import("./components/Company"));
 const CompanyIndex = lazy(() => import("./components/Company").then((m) => ({ default: m.CompanyIndex })));
 const Portfolio = lazy(() => import("./components/Portfolio"));
+const Funds = lazy(() => import("./components/funds/Funds"));
+const Fund = lazy(() => import("./components/funds/Fund"));
 const NewsRAG = lazy(() => import("./components/NewsRAG"));
 const EarningsPredictor = lazy(() => import("./components/EarningsPredictor"));
 const MarketRegime = lazy(() => import("./components/MarketRegime"));
@@ -74,6 +76,8 @@ function Shell() {
               <Route path="/stocks" element={<Navigate to="/company" replace />} />
               <Route path="/chart" element={<Navigate to="/company" replace />} />
               <Route path="/portfolio" element={<Portfolio />} />
+              <Route path="/funds" element={<Funds />} />
+              <Route path="/funds/:code" element={<Fund />} />
               <Route path="/news" element={<NewsRAG />} />
               <Route path="/earnings" element={<EarningsPredictor />} />
               <Route path="/regime" element={<MarketRegime />} />

@@ -83,7 +83,7 @@ def test_production_accepts_a_migrated_database(pg_url, monkeypatch):
     reset_settings_cache()
     dbs.set_database_url(None)
     run(ensure_schema(production=True))
-    assert head_revision() == "0003"
+    assert head_revision() == "0004"
 
 
 def test_every_table_is_closed_to_supabases_public_api_role(pg_url):

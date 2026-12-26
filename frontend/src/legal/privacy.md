@@ -7,6 +7,7 @@
 - **Account data.** Your email address and a user ID, handled by our authentication provider (Supabase). Purpose: sign you in.
 - **Chat history.** The messages you send to the assistant and its replies, stored under your user ID. Purpose: keep context across a conversation. We keep at most 20 messages of context per conversation and at most 200 conversations per user; the oldest are deleted first.
 - **Saved portfolio.** When you save holdings in the Portfolio tool, we store each symbol, quantity and average buy price under your user ID, along with the time you last opened the portfolio page. Purpose: show your portfolio, and the headlines and NSE filings for those stocks, each time you return, and mark what is new since your last visit. Only you can see it. You can delete it at any time with **Delete saved portfolio** on that page. If you type holdings into chat, they become part of your chat history.
+- **Saved mutual funds.** When you save funds on the Mutual funds page, we store each scheme code, the units you hold and your average purchase NAV under your user ID. Purpose: show what they are worth and how they compare with their category. Only you can see them, and they are not sent to an AI provider. You can delete them at any time with **Delete all saved funds** on that page.
 - **Broker connection (optional).** If you connect a broker, we store its access token encrypted. The app has no screen for this yet; connecting and removing a broker is done through the API, and you can ask us to remove it by email. Purpose: fetch your data from that broker.
 - **Usage records.** For each AI call: your user ID, the endpoint, the model, token counts, latency, cost estimate and any error message. These do not contain your message text. Purpose: enforce daily usage budgets and monitor reliability.
 - **Technical data.** Request logs with a request ID. Your IP address is used for rate limiting and held in short-lived counters.
@@ -32,11 +33,11 @@ Under the DPDP Act you may ask us to:
 - erase it;
 - respond to a grievance, and nominate another person to exercise your rights if you die or become unable to.
 
-You can delete your saved portfolio yourself from the Portfolio page. **Current limitation:** there is no self-service button for deleting your account or chat history yet. Email {{CONTACT_EMAIL}} and we will process the request. 
+You can delete your saved portfolio from the Portfolio page and your saved funds from the Mutual funds page. **Current limitation:** there is no self-service button for deleting your account or chat history yet. Email {{CONTACT_EMAIL}} and we will process the request. 
 
 ### 4. Retention
 
-Chat history is kept until you ask us to delete it or it is trimmed by the limits above. A saved portfolio is kept until you delete it or ask us to. Usage records are kept for operating the service. We have not yet set an automatic expiry for usage records; this is a known gap.
+Chat history is kept until you ask us to delete it or it is trimmed by the limits above. A saved portfolio and saved funds are kept until you delete them or ask us to. Usage records are kept for operating the service. We have not yet set an automatic expiry for usage records; this is a known gap.
 
 ### 5. Security
 

@@ -20,6 +20,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 - **Backtester.** Five simple strategies, next-open execution, flat fee and slippage. Every result lists its limitations, including survivorship bias. See [docs/BACKTESTING.md](docs/BACKTESTING.md).
 - **Earnings event study and setup score.** Historical price reactions around results. The score is an uncalibrated heuristic and is not called a probability.
 - **Signal track record.** A ledger of past signals, resolved against Nifty 50 after set horizons. Small samples are flagged.
+- **Mutual funds.** Every open scheme from AMFI's daily NAV file: search, returns ranked within a SEBI category, rolling returns, falls, monthly-investment results, the yearly cost of a Regular plan, and the funds a user holds. Sector, index and other unlike funds are not ranked.
 
 ## Stack
 
