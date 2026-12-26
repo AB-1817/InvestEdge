@@ -50,3 +50,21 @@ export function whoGetsIt(s: Size | null | undefined): string | null {
 /** "SHRIRAM FOOD INDUSTRY LIMITED" is easier to read as a name; short all-capital words may be initials. */
 export const tidyName = (n: string) => (n === n.toUpperCase() ? n.replace(/[A-Z&]+/g, (w) => (w.length <= 3 ? w : w.charAt(0) + w.slice(1).toLowerCase())) : n);
 export const ipoPath = (slug: string) => `/ipos/${slug}`;
+
+export const plain = (n: number, places = 1) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: places, maximumFractionDigits: places })}`;
+/** Both lists run newest first, as the document prints them. */
+export function versusLastYear(values: number[], years: number[]): string | null {
+  const [now, before] = values;
+  if (now == null || before == null || before <= 0 || now < 0) return null;
+  const change = Math.round((now / before - 1) * 100);
+  if (change === 0) return `About the same as in ${years[1]}`;
+  if (change >= 100) return `${plain(now / before)} times the ${years[1]} figure`;
+  return `${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than in ${years[1]}`;
+}
+export function keptText(revenue: number[], profit: number[]): string | null {
+  const per = (i: number) => (revenue[i]! > 0 && profit[i] != null ? (profit[i]! / revenue[i]!) * 100 : null);
+  const say = (v: number) => `₹${plain(Math.abs(v))} ${v < 0 ? "lost" : "kept"}`;
+  const now = per(0), before = per(1);
+  if (now == null) return null;
+  return `${say(now)} per ₹100 of revenue${before == null ? "" : `, against ${say(before)} the year before`}`;
+}

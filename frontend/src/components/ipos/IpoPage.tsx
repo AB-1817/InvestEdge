@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Disclaimer from "../Disclaimer";
-import fund from "../funds/funds.module.css";
 import { day } from "../portfolio/money";
 import { QueryBoundary } from "../ui/QueryBoundary";
 import { Provenance } from "../ui/States";
-import { useIpo, type Facts, type Financials, type IpoDetail, type Size } from "./api";
+import { useIpo, type Facts, type IpoDetail, type Size } from "./api";
 import css from "./ipos.module.css";
+import Results from "./Results";
 import { crore, phaseText, shares, shortDay, sizeText, STAGES, tidyName, toCompany } from "./words";
 
 function Head({ d }: { d: IpoDetail }) {
@@ -49,27 +49,6 @@ function Money({ s, objects }: { s: Size; objects: Facts["objects"] }) {
             : <p className={css.quiet}>{s.mode === "sale" ? "Nothing: the company receives no money from this issue." : "This couldn't be read reliably. It is under “Objects of the Offer” in the document."}</p>}
         </div>
       </div>
-    </section>
-  );
-}
-
-const LINES = [["revenue", "Revenue"], ["profit", "Profit after tax"], ["net_worth", "Net worth"], ["borrowings", "Borrowings"]] as const;
-const plain = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
-
-function Results({ f }: { f: Financials }) {
-  const { revenue, profit } = f.rows;
-  return (
-    <section className={css.section} aria-labelledby="results-title">
-      <h2 id="results-title" className={css.h2}>Last three full years</h2>
-      <table className={`${fund.compare} ${css.results}`}>
-        <caption className={css.srOnly}>Restated figures in crore rupees</caption>
-        <thead><tr><th scope="col">₹ crore, year to March</th>{f.years.map((y) => <th key={y} scope="col">{y}</th>)}</tr></thead>
-        <tbody>
-          {LINES.map(([k, label]) => f.rows[k] && <tr key={k}><th scope="row">{label}</th>{f.rows[k]!.map((v, i) => <td key={f.years[i]}>{plain(v)}</td>)}</tr>)}
-          {revenue && profit && <tr><th scope="row">Profit per ₹100 of revenue</th>{revenue.map((r, i) => <td key={f.years[i]}>{r > 0 ? `₹${plain((profit[i]! / r) * 100)}` : "—"}</td>)}</tr>}
-        </tbody>
-      </table>
-      <p className={css.footnote}>Full years only. The document also has figures for the months since the last year ended.</p>
     </section>
   );
 }

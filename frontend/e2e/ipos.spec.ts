@@ -30,6 +30,9 @@ test("lists issues by stage and opens one", async ({ page }) => {
   await expect(page).toHaveURL(/\/ipos\/sample-cables$/);
   await expect(page.getByRole("img", { name: "25% of the issue goes to the company and 75% to existing owners" })).toBeVisible();
   await expect(page.getByText(/corrected or added to this document/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /Profit after tax: −8.0 in 2024, 20.0 in 2025, 30.0 in 2026/ })).toBeVisible();
+  await expect(page.getByText("20% higher than in 2025")).toBeVisible();
+  await page.getByText("See these as a table").click();
   await expect(page.getByRole("row", { name: /Profit after tax 30.0 20.0 −8.0/ })).toBeVisible();
   await page.getByRole("button", { name: "Show all 5" }).click();
   await expect(page.getByText("Five.")).toBeVisible();
