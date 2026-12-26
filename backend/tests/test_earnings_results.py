@@ -121,5 +121,17 @@ def test_missing_analyst_data_is_not_a_hold_or_a_fall(monkeypatch):
     monkeypatch.setattr(common, "_groq_chat", no_llm)
     monkeypatch.setattr(market, "_fetch_single_news", lambda sym, n=6: [])
     use(Company())
-    m = client.get("/api/earnings/predict/TCS").json()["metrics"]
-    assert m["rec"] is None and m["upside"] is None
+    a = client.get("/api/earnings/predict/TCS").json()["analyst"]
+    assert a["recommendation"] is None and a["upside_pct"] is None and a["counts"] is None
+
+
+def test_ratings_come_with_the_count_behind_them():
+    from common import analyst_view, analyst_words
+    from data.providers_yfinance import _rating_counts
+    df = pd.DataFrame({"period": ["0m", "-1m"], "strongBuy": [5, 9], "buy": [33, 9], "hold": [2, 9], "sell": [0, 9], "strongSell": [0, 9]})
+    counts = _rating_counts(df)
+    assert counts == {"strong_buy": 5, "buy": 33, "hold": 2, "sell": 0, "strong_sell": 0}
+    assert _rating_counts(pd.DataFrame()) is None and _rating_counts(df[df["period"] == "-1m"]) is None
+    a = analyst_view({"recommendationKey": "strong_buy", "numberOfAnalystOpinions": 40, "targetMeanPrice": 110, "currentPrice": 100, "ratingCounts": counts})
+    assert a["upside_pct"] == 10.0 and analyst_words(a) == "38 of 40 analysts rate it buy or strong buy"
+    assert analyst_view({"recommendationKey": "none"})["recommendation"] is None

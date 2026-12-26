@@ -8,7 +8,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from common import _ohlcv, flatten_cols, nse, sf, unavailable
+from common import _ohlcv, analyst_view, analyst_words, flatten_cols, nse, sf, unavailable
 from data import get_market_data
 from data.instruments import master
 from indicators import _atr, _bbands, _ema, _macd, _rsi
@@ -258,21 +258,14 @@ async def fundamental_analysis(req: OppReq):
         info = fres.info
 
         cur_p        = sf(info.get("currentPrice") or info.get("regularMarketPrice"))
-        target_mean  = sf(info.get("targetMeanPrice"))
-        target_high  = sf(info.get("targetHighPrice"))
-        target_low   = sf(info.get("targetLowPrice"))
-        rec          = info.get("recommendationKey", "none")
-        num_analysts = info.get("numberOfAnalystOpinions", 0)
+        analyst = analyst_view(info)
+        target_mean, upside_pct, rec, num_analysts = (analyst[k] for k in ("target_mean", "upside_pct", "recommendation", "num_analysts"))
 
         # An empty profile (what Yahoo returns when it throttles a server) is no data, not a neutral result.
         known = ("currentPrice", "regularMarketPrice", "trailingPE", "marketCap", "sector", "returnOnEquity")
         if not any(info.get(k) for k in known):
             raise HTTPException(503, detail=unavailable(
                 fres.source, f"the data source returned an empty profile for {req.symbol.upper()}"))
-
-        upside_pct = None
-        if cur_p and target_mean and cur_p > 0:
-            upside_pct = round(((target_mean - cur_p) / cur_p) * 100, 2)
 
         pe   = sf(info.get("trailingPE"))
         fpe  = sf(info.get("forwardPE"))
@@ -291,22 +284,22 @@ async def fundamental_analysis(req: OppReq):
                     "category": "Analyst Target",
                     "sentiment": "positive",
                     "headline": f"Mean target is {upside_pct:.1f}% above the price",
-                    "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts} analysts tracking)."
+                    "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts or 'unknown number of'} analysts, collected by Yahoo Finance)."
                 })
             elif upside_pct < -10:
                 signals.append({
                     "category": "Analyst Target",
                     "sentiment": "caution",
                     "headline": f"Mean target is {abs(upside_pct):.1f}% below the price",
-                    "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts} analysts tracking)."
+                    "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts or 'unknown number of'} analysts, collected by Yahoo Finance)."
                 })
 
         if rec in ("buy", "strong_buy"):
             signals.append({
                 "category": "Analyst consensus",
                 "sentiment": "positive",
-                "headline": "Analysts' average rating is positive",
-                "detail": f"The data source reports the average of {num_analysts} analyst ratings as '{rec.replace('_', ' ')}'. This is their view, not InvestEdge's."
+                "headline": "Analysts' ratings are mostly positive",
+                "detail": f"{analyst_words(analyst)}. Collected by Yahoo Finance. This is their view, not InvestEdge's."
             })
 
         if roe and roe > 18:
@@ -356,14 +349,7 @@ async def fundamental_analysis(req: OppReq):
             "industry": info.get("industry"),
             "current_price": cur_p,
             "market_cap": mcap_cr,
-            "analyst": {
-                "recommendation": rec,
-                "target_mean": target_mean,
-                "target_high": target_high,
-                "target_low": target_low,
-                "upside_pct": upside_pct,
-                "num_analysts": num_analysts,
-            },
+            "analyst": analyst,
             "fundamentals": {
                 "pe": pe,
                 "forward_pe": fpe,

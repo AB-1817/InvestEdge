@@ -1,6 +1,7 @@
 import { Markdown } from "../lib/markdown";
 import { useState } from "react";
 import { useEarningsSetup, type EarningsSetup } from "../queries";
+import AnalystRatings from "./AnalystRatings";
 import Disclaimer from "./Disclaimer";
 import css from "./Earnings.module.css";
 import EarningsResults, { PastReactions } from "./EarningsResults";
@@ -18,8 +19,6 @@ function Result({ d }: { d: EarningsSetup }) {
     { label: "10-day return", val: pct(d.metrics.ret_10d), color: d.metrics.ret_10d >= 0 ? "var(--up)" : "var(--down)" },
     { label: "Volume ratio", val: `${d.metrics.vol_ratio}x` },
     { label: "Headline keyword tone", val: d.metrics.news_sentiment },
-    { label: "Analyst consensus (Yahoo)", val: d.metrics.rec?.replace("_", " ") || "Not available" },
-    { label: "Analysts' target against price", val: d.metrics.upside == null ? "Not available" : pct(d.metrics.upside), color: d.metrics.upside == null ? undefined : d.metrics.upside >= 0 ? "var(--up)" : "var(--down)" },
   ];
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
@@ -90,6 +89,10 @@ export default function EarningsPredictor() {
             {(d) => (
               <>
                 <PastReactions events={d.event_study?.event_history ?? []} />
+                <section className={css.section} aria-labelledby="analysts-title">
+                  <h2 id="analysts-title" className={css.h2}>What analysts say</h2>
+                  <AnalystRatings symbol={d.symbol} a={d.analyst} />
+                </section>
                 <h2 className={css.h2} style={{ marginBottom: 20 }}>The setup now</h2>
                 <Result d={d} />
               </>

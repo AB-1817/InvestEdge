@@ -433,7 +433,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     roe_val = None
     upside_pct = None
     target_price = None
-    rec_key = "neutral"
+    rec_key = None
 
     if not isinstance(opp_res, Exception) and isinstance(opp_res, dict):
         fund_signals = opp_res.get("signals", [])
@@ -448,7 +448,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         analyst = opp_res.get("analyst", {})
         upside_pct = analyst.get("upside_pct")
         target_price = analyst.get("target_mean")
-        rec_key = analyst.get("recommendation", "hold")
+        rec_key = analyst.get("recommendation")
         if cur_price is None:
             cur_price = opp_res.get("current_price")
 
@@ -622,7 +622,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         f"- Total Score: {total_score:+.2f}\n\n"
         f"AGENT CONTRIBUTIONS:\n"
         f"1. Chart Pattern Agent: Bias '{chart_bias}', RSI={rsi_val}, Signals={', '.join([s['type'] for s in chart_signals[:3]]) or 'None'}\n"
-        f"2. Fundamental Agent: Bias '{fund_bias}', P/E={pe_val}x, ROE={roe_val}, Target Upside={upside_pct}%, Consensus='{rec_key}'\n"
+        f"2. Fundamental Agent: Bias '{fund_bias}', P/E={pe_val}x, ROE={roe_val}, Target Upside={upside_pct}%, Analysts' average rating (Yahoo Finance)={rec_key or 'not available'}\n"
         f"3. News Agent: Sentiment '{news_sentiment}', {bull_count} positive headlines vs {bear_count} negative\n"
         f"4. Market Regime Agent: Regime '{regime_name}', Nifty macro context\n\n"
         f"TASK:\n"

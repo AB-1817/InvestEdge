@@ -68,11 +68,17 @@ class YFinanceProvider(MarketDataProvider):
     def fundamentals(self, symbol: str) -> FundamentalsResult:
         import yfinance as yf
         try:
-            info = yf.Ticker(_ticker(symbol)).info or {}
+            t = yf.Ticker(_ticker(symbol))
+            info = dict(t.info or {})
         except Exception as e:
             raise ProviderError(f"yfinance error: {e}") from e
         if not info:
             raise SymbolNotFound(f"no fundamentals for {symbol}")
+        if info.get("numberOfAnalystOpinions"):
+            try:
+                info["ratingCounts"] = _rating_counts(t.recommendations)
+            except Exception as e:   # the breakdown is an extra; the rest of the profile still stands
+                logger.info("no rating breakdown for %s: %s", symbol, e)
         return FundamentalsResult(info, self.name, utcnow_iso())
 
     def statements(self, symbol: str) -> StatementsResult:
@@ -92,6 +98,18 @@ class YFinanceProvider(MarketDataProvider):
         held: dict[str, tuple[str, ...]] = {"net_worth": ("Stockholders Equity",), "borrowings": ("Total Debt",)}
         return StatementsResult(str(currency), "crore" if currency == "INR" else "million",
                                 _periods([(quarterly, lines)], size), _periods([(yearly, lines), (sheet, held)], size), self.name, utcnow_iso())
+
+
+RATINGS = {"strongBuy": "strong_buy", "buy": "buy", "hold": "hold", "sell": "sell", "strongSell": "strong_sell"}
+
+
+def _rating_counts(df: Optional[pd.DataFrame]) -> Optional[dict[str, int]]:
+    """How many analysts give each rating this month."""
+    if df is None or df.empty or not {"period", *RATINGS} <= set(df.columns):
+        return None
+    now = df[df["period"] == "0m"]
+    counts = {name: int(now.iloc[0][col]) for col, name in RATINGS.items()} if len(now) else {}
+    return counts if sum(counts.values()) else None
 
 
 def _periods(frames: list[tuple[Optional[pd.DataFrame], dict[str, tuple[str, ...]]]], size: float) -> list[dict[str, Any]]:

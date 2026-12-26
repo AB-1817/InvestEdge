@@ -97,7 +97,8 @@ export interface EarningsSetup {
   base_score: number;
   verdict: string;
   signals: EarningsFactor[];
-  metrics: { ret_10d: number; vol_ratio: number; news_sentiment: string; rec?: string | null; upside?: number | null };
+  metrics: { ret_10d: number; vol_ratio: number; news_sentiment: string };
+  analyst?: AnalystView | null;
   ai_analysis: string | null;
   event_study?: { event_history: PastResult[] } | null;
   source: string;
@@ -125,6 +126,17 @@ export interface FundamentalSignal {
   detail: string;
   sentiment: "positive" | "caution" | string;
 }
+export interface AnalystView {
+  recommendation: string | null;
+  counts?: Record<"strong_buy" | "buy" | "hold" | "sell" | "strong_sell", number> | null;
+  num_analysts: number | null;
+  target_mean: number | null;
+  target_high?: number | null;
+  target_low?: number | null;
+  price?: number | null;
+  upside_pct: number | null;
+  collected_by: string;
+}
 export interface Opportunity {
   display: string;
   name?: string | null;
@@ -132,7 +144,7 @@ export interface Opportunity {
   industry?: string | null;
   current_price?: number | null;
   market_cap?: string | null;
-  analyst?: { target_mean?: number | null; upside_pct?: number | null; recommendation?: string | null; num_analysts?: number | null };
+  analyst?: AnalystView | null;
   fundamentals?: { pe?: number | null; roe?: string | null; revenue_growth?: string | null; debt_equity?: string | null; dividend_yield?: string | null };
   signals?: FundamentalSignal[];
   source?: string;

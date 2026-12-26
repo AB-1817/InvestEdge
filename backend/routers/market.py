@@ -7,7 +7,19 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 import common
-from common import _fetch_single_news, _fundamentals, _now_iso, _ohlcv, get_cached, nse, set_cached, sf, unavailable
+from common import (
+    _fetch_single_news,
+    _fundamentals,
+    _now_iso,
+    _ohlcv,
+    analyst_view,
+    analyst_words,
+    get_cached,
+    nse,
+    set_cached,
+    sf,
+    unavailable,
+)
 from data import get_market_data
 from indicators import _atr, _ema, _rsi
 from symbols import validate_symbol
@@ -114,10 +126,8 @@ async def earnings_predictor(symbol: str):
             info = _fundamentals(ticker)
         except HTTPException:
             info = {}
-        rec          = info.get("recommendationKey") or None
-        target, cur_price = info.get("targetMeanPrice"), info.get("currentPrice")
-        upside       = sf((target - cur_price) / cur_price * 100) if target and cur_price else None
-        num_analysts = info.get("numberOfAnalystOpinions", 0)
+        analyst = analyst_view(info)
+        rec, upside = analyst["recommendation"], analyst["upside_pct"]
         earnings_growth = sf((info.get("earningsGrowth") or 0) * 100)
 
         # Headlines come from the dev-only news source; empty in production (no licensed feed).
@@ -152,7 +162,7 @@ async def earnings_predictor(symbol: str):
 
         if rec in ("buy", "strong_buy"):
             score += 5
-            factors.append({"factor": "Analyst consensus", "pts": "+5", "desc": f"Analyst consensus rating is buy-side per Yahoo Finance ({num_analysts} analysts)"})
+            factors.append({"factor": "Analyst consensus", "pts": "+5", "desc": f"{analyst_words(analyst)}. Collected by Yahoo Finance"})
 
         if earnings_growth and earnings_growth > 15:
             score += 10
@@ -173,7 +183,7 @@ async def earnings_predictor(symbol: str):
         prompt = (
             f"Analyze earnings setup for {symbol.upper()} on NSE India.\n"
             f"Heuristic setup score: {setup_score}/100 ({verdict}). This is an uncalibrated rule-based score, not a probability.\n"
-            f"10-day return: {ret_10d:.1f}%, Volume ratio: {vol_ratio:.2f}x, News bull/bear: {bull_news}/{bear_news}, Analyst: {rec or 'not available'}, Upside to analyst target: {'not available' if upside is None else f'{upside}%'}.\n"
+            f"10-day return: {ret_10d:.1f}%, Volume ratio: {vol_ratio:.2f}x, News bull/bear: {bull_news}/{bear_news}, Analysts: {analyst_words(analyst) if rec else 'not available'}, Upside to analyst target: {'not available' if upside is None else f'{upside}%'}.\n"
             f"Recent headlines: {'; '.join(news_articles[:3]) if news_articles else 'None'}.\n"
             f"Write 2-3 neutral, factual sentences describing the data above and 1 risk to monitor. Do not recommend buying or selling."
         )
@@ -199,9 +209,8 @@ async def earnings_predictor(symbol: str):
                 "ret_10d": sf(ret_10d),
                 "vol_ratio": sf(vol_ratio),
                 "news_sentiment": "positive" if news_score > 0 else ("negative" if news_score < 0 else "neutral"),
-                "rec": rec.upper() if rec else None,
-                "upside": upside,
             },
+            "analyst": analyst,
             "ai_analysis": ai_analysis,
             "headlines": news_articles[:4],
             "event_study": event_study,

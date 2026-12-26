@@ -5,6 +5,7 @@ import { formatAsOf } from "../lib/format";
 import { Markdown } from "../lib/markdown";
 import { baseSymbol, companyPath, isSymbol, recentCompanies, rememberCompany } from "../lib/symbol";
 import { useExplanation, useFilings, useNewsFeed, useOpportunity, usePatterns, useSavedPortfolio, type Explanation, type Opportunity, type PatternResult, type PatternSignal } from "../queries";
+import AnalystRatings from "./AnalystRatings";
 import Disclaimer from "./Disclaimer";
 import css from "./Company.module.css";
 import PriceChart from "./PriceChart";
@@ -116,7 +117,7 @@ function Technicals({ d }: { d: PatternResult }) {
 }
 
 function Fundamentals({ d }: { d: Opportunity }) {
-  const f = d.fundamentals ?? {}, an = d.analyst ?? {};
+  const f = d.fundamentals ?? {};
   const rows: [string, string | null | undefined][] = [
     ["Market value", d.market_cap],
     ["P/E, trailing", f.pe != null ? `${f.pe}x` : null],
@@ -124,8 +125,6 @@ function Fundamentals({ d }: { d: Opportunity }) {
     ["Revenue growth, year on year", f.revenue_growth],
     ["Debt to equity", f.debt_equity],
     ["Dividend yield", f.dividend_yield],
-    ["Analysts' mean target", an.target_mean != null ? `₹${inr(an.target_mean)}${an.upside_pct != null ? ` (${signed(an.upside_pct, 1)}% from price)` : ""}` : null],
-    ["Analysts counted", an.num_analysts ? String(an.num_analysts) : null],
   ];
   return (
     <>
@@ -140,6 +139,8 @@ function Fundamentals({ d }: { d: Opportunity }) {
             : <p className={css.quiet}>No figure crossed a threshold these checks look for.</p>}
         </div>
       </div>
+      <h3 className={css.h3}>What analysts say</h3>
+      <AnalystRatings symbol={d.display} a={d.analyst} />
       <p className={css.source}><Provenance source={d.source} asOf={d.as_of} /></p>
     </>
   );

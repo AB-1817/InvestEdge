@@ -15,7 +15,7 @@ export const patterns = {
 };
 export const fundamentals = {
   ...stamp, display: "TCS", name: "Tata Consultancy Services Limited", sector: "Technology", current_price: last.close, market_cap: "₹12.4L Cr",
-  analyst: { target_mean: 3700, upside_pct: 7.5, num_analysts: 38 },
+  analyst: { target_mean: 3700, upside_pct: 7.5, num_analysts: 38, collected_by: "Yahoo Finance" },
   fundamentals: { pe: 27.4, roe: "46.2%", revenue_growth: "5.1%", debt_equity: null, dividend_yield: "1.7%" },
   signals: [{ category: "Profitability", headline: "Return on equity is 46.2%", detail: "Above the 20% level this check looks for.", sentiment: "positive" }],
 };

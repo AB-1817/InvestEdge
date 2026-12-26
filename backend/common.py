@@ -57,6 +57,30 @@ def _fundamentals(symbol: str) -> dict:
 # ─── In-memory Cache & Warmup ──────────────────────────────────────────────────
 
 
+def analyst_view(info: dict) -> dict[str, Any]:
+    """What analysts say, as the provider reports it. The one-word label is an average and can sound stronger than the
+    ratings behind it, so the counts travel with it. Missing stays None: no data is not a "hold"."""
+    label = info.get("recommendationKey")
+    target, price = sf(info.get("targetMeanPrice")), sf(info.get("currentPrice") or info.get("regularMarketPrice"))
+    return {
+        "recommendation": label if label and label != "none" else None,
+        "counts": info.get("ratingCounts"),
+        "num_analysts": info.get("numberOfAnalystOpinions") or None,
+        "target_mean": target, "target_high": sf(info.get("targetHighPrice")), "target_low": sf(info.get("targetLowPrice")),
+        "price": price,
+        "upside_pct": round((target / price - 1) * 100, 2) if target and price and price > 0 else None,
+        "collected_by": "Yahoo Finance",   # the only provider that supplies ratings
+    }
+
+
+def analyst_words(a: dict[str, Any]) -> str:
+    """"25 of 28 analysts rate it buy or strong buy"."""
+    c = a["counts"]
+    if c:
+        return f"{c['buy'] + c['strong_buy']} of {sum(c.values())} analysts rate it buy or strong buy"
+    return f"The average rating is '{str(a['recommendation']).replace('_', ' ')}' ({a['num_analysts'] or 'an unknown number of'} analysts)"
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
