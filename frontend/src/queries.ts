@@ -99,9 +99,19 @@ export interface EarningsSetup {
   signals: EarningsFactor[];
   metrics: { ret_10d: number; vol_ratio: number; news_sentiment: string; rec?: string | null; upside?: number | null };
   ai_analysis: string | null;
+  event_study?: { event_history: PastResult[] } | null;
   source: string;
   as_of: string;
 }
+export interface PastResult { earnings_date: string; reaction_pct: number }
+/** `end` is the month the period closed, "2026-09". Newest first; a figure the source doesn't have is null. */
+export interface ResultPeriod { end: string; revenue: number | null; profit: number | null; net_worth?: number | null; borrowings?: number | null }
+export interface CompanyResults { symbol: string; currency: string; unit: string; quarters: ResultPeriod[]; years: ResultPeriod[]; source: string; as_of: string }
+export const useCompanyResults = (symbol: string) =>
+  useQuery({
+    queryKey: ["company-results", symbol], staleTime: 60 * 60_000,
+    queryFn: ({ signal }) => apiFetch<CompanyResults>(`/api/earnings/results/${encodeURIComponent(symbol)}`, { signal }),
+  });
 export const useEarningsSetup = (symbol: string | null) =>
   useQuery({
     queryKey: ["earnings", symbol],

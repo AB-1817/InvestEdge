@@ -1,0 +1,10 @@
+.section { margin: 36px 0 52px; }
+.head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px 24px; }
+.h2 { font-size: 26px; font-weight: 400; letter-spacing: -0.03em; line-height: 1.15; }
+.quiet { max-width: 70ch; margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--body); }
+.source { margin-top: 20px; font-size: 13px; color: var(--muted); }
+.reaction { max-width: 760px; margin-top: 24px; }
+.asTable { margin-top: 24px; }
+.asTable summary { width: fit-content; font-size: 14px; color: var(--primary); cursor: pointer; }
+.asTable table { max-width: 860px; margin-top: 14px; }
+.scroll { overflow-x: auto; }

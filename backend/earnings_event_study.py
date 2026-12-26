@@ -68,6 +68,11 @@ def get_earnings_event_study(symbol: str) -> EarningsEventStudyResponse:
             vol_val = float(vol_series.std() * 100.0)
             event_vol = round(vol_val, 2) if not np.isnan(vol_val) else 0.0
 
+            # Results can come out during trading, after it, or at a weekend, so measure across the announcement.
+            before = max(i for i, d in enumerate(df_dates) if d < ed_str)
+            after = min(i for i, d in enumerate(df_dates) if d > ed_str)
+            reaction = round((float(df_close.iloc[after]) / float(df_close.iloc[before]) - 1) * 100.0, 2)
+
             q_label = f"Quarter {ed_str[:7]}"
             events.append(EarningsEventStudyItem(
                 quarter=q_label,
@@ -76,7 +81,8 @@ def get_earnings_event_study(symbol: str) -> EarningsEventStudyResponse:
                 post_1d_gap_pct=post_1d_gap,
                 post_5d_return_pct=post_5d_ret,
                 post_15d_return_pct=post_15d_ret,
-                event_volatility_pct=event_vol
+                event_volatility_pct=event_vol,
+                reaction_pct=reaction
             ))
 
         if not events:

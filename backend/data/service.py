@@ -1,5 +1,6 @@
 """MarketDataService: ordered failover across providers, per-provider circuit breakers, TTL cache."""
 import logging
+from dataclasses import asdict
 from io import StringIO
 from typing import Any, Callable, Dict, List, TypeVar
 
@@ -15,6 +16,7 @@ from .base import (
     ProviderError,
     ProviderNotConfigured,
     Quote,
+    StatementsResult,
     SymbolNotFound,
 )
 from .breaker import CircuitBreaker
@@ -33,20 +35,21 @@ class MarketDataService:
                  breaker_factory: Callable[[], CircuitBreaker] = CircuitBreaker) -> None:
         self.providers = providers
         self.cache = cache or MemoryCache()
+        self._new_breaker = breaker_factory
         self.breakers: Dict[str, CircuitBreaker] = {p.name: breaker_factory() for p in providers}
 
     def status(self) -> List[dict[str, Any]]:
         return [{"name": p.name, "configured": p.configured(), "dev_only": p.dev_only,
                  "circuit": self.breakers[p.name].state} for p in self.providers]
 
-    def _run(self, op: str, symbol: str, call: Callable[[MarketDataProvider], _T]) -> _T:
+    def _run(self, op: str, symbol: str, call: Callable[[MarketDataProvider], _T], own_breaker: bool = False) -> _T:
         attempts: List[Dict[str, str]] = []
         not_found = 0
         tried = 0
         for p in self.providers:
             if not p.configured():
                 continue
-            br = self.breakers[p.name]
+            br = self.breakers.setdefault(f"{p.name}:{op}", self._new_breaker()) if own_breaker else self.breakers[p.name]
             if not br.allow():
                 attempts.append({"provider": p.name, "error": "circuit open"})
                 continue
@@ -121,4 +124,14 @@ class MarketDataService:
             return FundamentalsResult(**loads(hit))
         r = self._run("fundamentals", symbol, lambda p: p.fundamentals(symbol))
         self.cache.set(key, dumps({"info": r.info, "source": r.source, "as_of": r.as_of}, ), FUNDAMENTALS_TTL)
+        return r
+
+    def statements(self, symbol: str) -> StatementsResult:
+        key = f"s:{symbol}"
+        hit = self.cache.get(key)
+        if hit:
+            return StatementsResult(**loads(hit))
+        # Own circuit breaker: a token that isn't allowed to read statements must not switch off live prices.
+        r = self._run("statements", symbol, lambda p: p.statements(symbol), own_breaker=True)
+        self.cache.set(key, dumps(asdict(r)), FUNDAMENTALS_TTL)
         return r

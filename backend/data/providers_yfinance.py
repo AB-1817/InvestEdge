@@ -1,5 +1,6 @@
 """yfinance adapter. DEVELOPMENT ONLY: unofficial scraper, not licensed for redistribution."""
 import logging
+from typing import Any, Optional
 
 import pandas as pd
 
@@ -10,6 +11,7 @@ from .base import (
     MarketDataProvider,
     ProviderError,
     Quote,
+    StatementsResult,
     SymbolNotFound,
     utcnow_iso,
 )
@@ -72,3 +74,39 @@ class YFinanceProvider(MarketDataProvider):
         if not info:
             raise SymbolNotFound(f"no fundamentals for {symbol}")
         return FundamentalsResult(info, self.name, utcnow_iso())
+
+    def statements(self, symbol: str) -> StatementsResult:
+        import yfinance as yf
+        try:
+            t = yf.Ticker(_ticker(symbol))
+            quarterly, yearly, sheet = t.quarterly_income_stmt, t.income_stmt, t.balance_sheet
+            currency = (t.info or {}).get("financialCurrency")
+        except Exception as e:
+            raise ProviderError(f"yfinance error: {e}") from e
+        if (quarterly is None or quarterly.empty) and (yearly is None or yearly.empty):
+            raise SymbolNotFound(f"no statements for {symbol}")
+        if not currency:
+            raise ProviderError(f"yfinance did not say which currency {symbol} reports in")
+        size = 1e7 if currency == "INR" else 1e6
+        lines: dict[str, tuple[str, ...]] = {"revenue": ("Total Revenue", "Operating Revenue"), "profit": ("Net Income",)}
+        held: dict[str, tuple[str, ...]] = {"net_worth": ("Stockholders Equity",), "borrowings": ("Total Debt",)}
+        return StatementsResult(str(currency), "crore" if currency == "INR" else "million",
+                                _periods([(quarterly, lines)], size), _periods([(yearly, lines), (sheet, held)], size), self.name, utcnow_iso())
+
+
+def _periods(frames: list[tuple[Optional[pd.DataFrame], dict[str, tuple[str, ...]]]], size: float) -> list[dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for df, lines in frames:
+        if df is None or df.empty:
+            continue
+        for name, rows in lines.items():
+            present = [df.loc[r] for r in rows if r in df.index]
+            if not present:
+                continue
+            # One line for the whole series, the fullest: mixing two definitions of revenue would invent a change.
+            best = max(present, key=lambda r: int(r.notna().sum()))
+            for col, v in best.items():
+                if pd.notna(v):
+                    end = str(col)[:7]
+                    out.setdefault(end, {"end": end, "revenue": None, "profit": None})[name] = round(float(v) / size, 2)
+    return [out[k] for k in sorted(out, reverse=True) if out[k]["revenue"] is not None or out[k]["profit"] is not None]

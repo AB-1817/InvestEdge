@@ -1,6 +1,6 @@
 """Upstox v2 REST adapter (primary). Requires a daily OAuth access token in UPSTOX_ACCESS_TOKEN."""
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Optional, cast
 from urllib.parse import quote as urlquote
 
@@ -12,6 +12,7 @@ from .base import (
     ProviderError,
     ProviderNotConfigured,
     Quote,
+    StatementsResult,
     SymbolNotFound,
     candles_to_frame,
     period_to_days,
@@ -87,3 +88,47 @@ class UpstoxProvider(MarketDataProvider):
         if df.empty:
             raise SymbolNotFound(f"no candles for {symbol}")
         return HistoryResult(df, self.name, df.index[-1].isoformat())
+
+    def statements(self, symbol: str) -> StatementsResult:
+        isin = self._master.isin(symbol)
+        if not isin:
+            raise SymbolNotFound(f"{symbol} not in instrument master")
+
+        def fetch(kind: str, **params: str) -> dict[str, Any]:
+            data = cast(dict[str, Any], self._get(f"/fundamentals/{isin}/{kind}", params or None).get("data") or {})
+            if data and data.get("units_in") != "crore":
+                raise ProviderError(f"upstox statements in an unexpected unit: {data.get('units_in')!r}")
+            return data
+
+        def income(time_period: str) -> dict[str, dict[str, Any]]:
+            out: dict[str, dict[str, Any]] = {}
+            for line in fetch("income-statement", time_period=time_period).get("income_statement") or []:
+                name = {"revenue": "revenue", "net_profit": "profit"}.get(line.get("category"))
+                for h in line.get("history") or [] if name else []:
+                    end = _month(h.get("period"))
+                    if end and h.get("value") is not None:
+                        out.setdefault(end, {"end": end, "revenue": None, "profit": None})[str(name)] = float(h["value"])
+            return out
+
+        quarters, years = income("quarterly"), income("yearly")
+        if not quarters and not years:
+            raise SymbolNotFound(f"no statements for {symbol}")
+        try:
+            sheets = fetch("balance-sheet").get("history") or []
+        except (ProviderError, SymbolNotFound) as e:
+            logger.info("upstox balance sheet unavailable for %s: %s", symbol, e)
+            sheets = []
+        for b in sheets:
+            y = years.get(_month(b.get("period")) or "")
+            if y and b.get("total_asset") is not None and b.get("total_liability") is not None:
+                y["net_worth"] = float(b["total_asset"]) - float(b["total_liability"])
+        return StatementsResult("INR", "crore", [quarters[k] for k in sorted(quarters, reverse=True)],
+                                [years[k] for k in sorted(years, reverse=True)], self.name, utcnow_iso())
+
+
+def _month(period: Any) -> Optional[str]:
+    """"Mar 2026" -> "2026-03"."""
+    try:
+        return datetime.strptime(str(period), "%b %Y").strftime("%Y-%m")
+    except ValueError:
+        return None

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import pandas as pd
@@ -114,8 +114,9 @@ async def earnings_predictor(symbol: str):
             info = _fundamentals(ticker)
         except HTTPException:
             info = {}
-        rec          = info.get("recommendationKey", "hold")
-        upside       = sf(((info.get("targetMeanPrice", 0) or 0) - (info.get("currentPrice", 0) or 1)) / (info.get("currentPrice", 1) or 1) * 100)
+        rec          = info.get("recommendationKey") or None
+        target, cur_price = info.get("targetMeanPrice"), info.get("currentPrice")
+        upside       = sf((target - cur_price) / cur_price * 100) if target and cur_price else None
         num_analysts = info.get("numberOfAnalystOpinions", 0)
         earnings_growth = sf((info.get("earningsGrowth") or 0) * 100)
 
@@ -133,10 +134,10 @@ async def earnings_predictor(symbol: str):
 
         if ret_10d > 3:
             score += 10
-            factors.append({"factor": "Pre-earnings price momentum", "pts": "+10", "desc": f"10-day return +{ret_10d:.1f}% — price rose into the event"})
+            factors.append({"factor": "Recent price strength", "pts": "+10", "desc": f"10-day return +{ret_10d:.1f}%"})
         elif ret_10d < -3:
             score -= 10
-            factors.append({"factor": "Pre-earnings price weakness", "pts": "-10", "desc": f"10-day return {ret_10d:.1f}% — price fell into the event"})
+            factors.append({"factor": "Recent price weakness", "pts": "-10", "desc": f"10-day return {ret_10d:.1f}%"})
 
         if vol_ratio > 1.4:
             score += 8
@@ -172,7 +173,7 @@ async def earnings_predictor(symbol: str):
         prompt = (
             f"Analyze earnings setup for {symbol.upper()} on NSE India.\n"
             f"Heuristic setup score: {setup_score}/100 ({verdict}). This is an uncalibrated rule-based score, not a probability.\n"
-            f"10-day return: {ret_10d:.1f}%, Volume ratio: {vol_ratio:.2f}x, News bull/bear: {bull_news}/{bear_news}, Analyst: {rec}, Upside: {upside}%.\n"
+            f"10-day return: {ret_10d:.1f}%, Volume ratio: {vol_ratio:.2f}x, News bull/bear: {bull_news}/{bear_news}, Analyst: {rec or 'not available'}, Upside to analyst target: {'not available' if upside is None else f'{upside}%'}.\n"
             f"Recent headlines: {'; '.join(news_articles[:3]) if news_articles else 'None'}.\n"
             f"Write 2-3 neutral, factual sentences describing the data above and 1 risk to monitor. Do not recommend buying or selling."
         )
@@ -198,8 +199,8 @@ async def earnings_predictor(symbol: str):
                 "ret_10d": sf(ret_10d),
                 "vol_ratio": sf(vol_ratio),
                 "news_sentiment": "positive" if news_score > 0 else ("negative" if news_score < 0 else "neutral"),
-                "rec": rec.upper(),
-                "upside": sf(upside),
+                "rec": rec.upper() if rec else None,
+                "upside": upside,
             },
             "ai_analysis": ai_analysis,
             "headlines": news_articles[:4],
@@ -211,6 +212,18 @@ async def earnings_predictor(symbol: str):
         raise
     except Exception as e:
         raise HTTPException(500, f"Earnings predictor error: {e!s}") from None
+
+@router.get("/api/earnings/results/{symbol}", tags=["Earnings"])
+async def earnings_results(symbol: str) -> dict[str, Any]:
+    """The company's reported figures: up to five quarters and four full years, newest first."""
+    symbol = validate_symbol(symbol)
+    r = await asyncio.to_thread(get_market_data().statements, nse(symbol))
+    # A provider can stop at a quarter from long ago; calling that "the latest quarter" would mislead.
+    newest = r.quarters[0]["end"] if r.quarters else ""
+    current = newest >= (datetime.now(timezone.utc) - timedelta(days=230)).strftime("%Y-%m")
+    return {"symbol": symbol.upper().replace(".NS", "").replace(".BO", ""), "currency": r.currency, "unit": r.unit,
+            "quarters": r.quarters[:5] if current else [], "years": r.years[:4], "source": r.source, "as_of": r.as_of}
+
 
 @router.get("/api/earnings/event-study/{symbol}", tags=["Earnings"])
 async def earnings_event_study_endpoint(symbol: str):

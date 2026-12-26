@@ -55,6 +55,7 @@ class EarningsEventStudyItem(BaseModel):
     post_5d_return_pct: float
     post_15d_return_pct: float
     event_volatility_pct: float
+    reaction_pct: float   # last close before the announcement date to the first close after it
 
 
 class EarningsEventStudyResponse(BaseModel):

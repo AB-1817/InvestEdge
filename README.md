@@ -18,7 +18,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 - **News and filings RAG.** Local embeddings (BAAI/bge-small-en-v1.5) in Postgres with pgvector. Answers must cite retrieved chunks. Below a similarity threshold the service refuses instead of guessing.
 - **Opportunity Radar.** Company filings from NSE's RSS feeds (announcements, results, board meetings, insider trading and shareholding disclosures), each with a link to the exchange document. Types are descriptive tags (buyback, dividend, results, ...). There are no scores and no buy/sell labels. A ticker is shown only when NSE gives one or the company name matches the instrument master exactly.
 - **Backtester.** Five simple strategies, next-open execution, flat fee and slippage. Every result lists its limitations, including survivorship bias. See [docs/BACKTESTING.md](docs/BACKTESTING.md).
-- **Earnings event study and setup score.** Historical price reactions around results. The score is an uncalibrated heuristic and is not called a probability.
+- **Earnings event study and setup score.** Charts of revenue, profit, net worth and borrowings by quarter and year, and how the price moved across past results. The score is an uncalibrated heuristic and is not called a probability.
 - **Signal track record.** A ledger of past signals, resolved against Nifty 50 after set horizons. Small samples are flagged.
 - **Mutual funds.** Every open scheme from AMFI's daily NAV file: search, returns ranked within a SEBI category, rolling returns, falls, monthly-investment results, the yearly cost of a Regular plan, and the funds a user holds. Sector, index and other unlike funds are not ranked.
 - **IPOs.** Main-board issues from SEBI's public filings: opening and closing dates, issue size, how much money goes to the company and how much to selling shareholders, what it is for, three years of results, and the company's own top risks, each read from its prospectus and linked to it. Price bands, subscription figures and SME issues are not covered yet.
@@ -97,7 +97,7 @@ Not verified yet:
 - The Gemini fallback is tested only against mocked responses. Tool calling and key handling have not been run against the live Gemini API.
 - LLM answer quality (citation validity, faithfulness, injection resistance) has not been measured; it needs a recorded run with a key. Retrieval metrics come from a small synthetic corpus and show regressions, not production quality.
 - The NSE filings feeds are public RSS, but their terms for redistribution in a commercial product are unconfirmed.
-- Fundamentals, analyst targets, earnings dates and news have no licensed source. In production those features report "unavailable".
+- Analyst targets, earnings dates and news have no licensed source. In production those features report "unavailable". Reported results come from Upstox when a token is set; check its terms before showing them to other people.
 - The legal documents are drafts.
 
 ## Layout

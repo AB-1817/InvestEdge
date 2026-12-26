@@ -1,0 +1,32 @@
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 40px 56px; margin-top: 28px; }
+.chart { display: flex; flex-direction: column; justify-content: space-between; margin: 0; }
+.chart h3 { font-size: 16px; font-weight: 600; }
+.chart h3 small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.chart figcaption p { margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--body); }
+.key { display: flex; gap: 18px; }
+.key span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 3px; background: var(--primary); }
+.key span[data-tone="second"]::before { background: var(--muted-soft); }
+.plot { height: 220px; padding-top: 26px; }
+.plot[data-below] { padding-bottom: 24px; }
+.columns { position: relative; display: flex; height: 100%; }
+.zero { position: absolute; inset-inline: 0; height: 1px; background: var(--hairline); }
+.period { position: relative; display: flex; flex: 1; justify-content: center; }
+.slot { position: relative; flex: 0 1 50%; }
+.chart[data-pair] .slot { max-width: 52px; }
+.col { position: absolute; left: 50%; width: 24px; min-height: 2px; margin-left: -12px; border-radius: 4px 4px 0 0; background: var(--primary); }
+.col[data-negative] { border-radius: 0 0 4px 4px; }
+.col[data-tone="second"] { background: var(--muted-soft); }
+.col[data-tone="sign"][data-negative] { background: var(--down); }
+.col span { position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 500; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }
+.col[data-negative] span { top: calc(100% + 5px); bottom: auto; }
+.periods { display: flex; margin-top: 8px; }
+.periods span { flex: 1; line-height: 1.35; white-space: pre-line; font-size: 13px; text-align: center; color: var(--muted); }
+.missing { position: absolute; left: 50%; transform: translate(-50%, calc(-100% - 6px)); width: 44px; font-size: 12px; line-height: 1.25; text-align: center; color: var(--muted); }
+@media (max-width: 1000px) {
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .chart[data-pair] { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .plot { height: 180px; }
+}

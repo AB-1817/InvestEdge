@@ -2,6 +2,8 @@ import { Markdown } from "../lib/markdown";
 import { useState } from "react";
 import { useEarningsSetup, type EarningsSetup } from "../queries";
 import Disclaimer from "./Disclaimer";
+import css from "./Earnings.module.css";
+import EarningsResults, { PastReactions } from "./EarningsResults";
 import { QueryBoundary } from "./ui/QueryBoundary";
 import { EmptyState, Provenance } from "./ui/States";
 import SymbolLink from "./ui/SymbolLink";
@@ -16,8 +18,8 @@ function Result({ d }: { d: EarningsSetup }) {
     { label: "10-day return", val: pct(d.metrics.ret_10d), color: d.metrics.ret_10d >= 0 ? "var(--up)" : "var(--down)" },
     { label: "Volume ratio", val: `${d.metrics.vol_ratio}x` },
     { label: "Headline keyword tone", val: d.metrics.news_sentiment },
-    { label: "Analyst consensus (Yahoo)", val: d.metrics.rec?.replace("_", " ") || "—" },
-    { label: "Upside to target", val: pct(d.metrics.upside), color: (d.metrics.upside ?? 0) >= 0 ? "var(--up)" : "var(--down)" },
+    { label: "Analyst consensus (Yahoo)", val: d.metrics.rec?.replace("_", " ") || "Not available" },
+    { label: "Analysts' target against price", val: d.metrics.upside == null ? "Not available" : pct(d.metrics.upside), color: d.metrics.upside == null ? undefined : d.metrics.upside >= 0 ? "var(--up)" : "var(--down)" },
   ];
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
@@ -76,15 +78,24 @@ export default function EarningsPredictor() {
   return (
     <div className="page-frame">
       <h1 className="page-title">Earnings setup</h1>
-      <p className="page-lead" style={{ marginBottom: 16 }}>A rule-based setup score from price action, volume, headline keywords and analyst data. Not a prediction of results.</p>
+      <p className="page-lead" style={{ marginBottom: 16 }}>What a company has reported, how its price moved when it did, and a rule-based score of the setup now. Not a prediction of results.</p>
       <Disclaimer style={{ marginBottom: 16 }} />
       <div data-onboarding="earnings-study"><SymbolSearch onSubmit={setSymbol} busy={q.isFetching} picks={POPULAR} /></div>
       {!symbol ? (
-        <EmptyState title="Pick a symbol to see its setup score" hint="Try one of the quick picks above." />
+        <EmptyState title="Pick a company to see its results" hint="Try one of the quick picks above." />
       ) : (
-        <QueryBoundary query={q} what={`${symbol} earnings setup`} loadingLabel="Analyzing earnings signals">
-          {(d) => <Result d={d} />}
-        </QueryBoundary>
+        <>
+          <EarningsResults key={symbol} symbol={symbol} />
+          <QueryBoundary query={q} what={`${symbol} earnings setup`} loadingLabel="Analyzing earnings signals">
+            {(d) => (
+              <>
+                <PastReactions events={d.event_study?.event_history ?? []} />
+                <h2 className={css.h2} style={{ marginBottom: 20 }}>The setup now</h2>
+                <Result d={d} />
+              </>
+            )}
+          </QueryBoundary>
+        </>
       )}
     </div>
   );

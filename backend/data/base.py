@@ -91,6 +91,19 @@ class EarningsDatesResult:
     as_of: str
 
 
+@dataclass(frozen=True)
+class StatementsResult:
+    """Reported results, newest period first. Each period has `end` ("2026-09") and any of revenue, profit, net_worth
+    and borrowings; a figure the provider doesn't have is None. Amounts are in `unit` of `currency`: crore for rupees,
+    million otherwise, because some Indian companies report in dollars."""
+    currency: str
+    unit: str
+    quarters: List[Dict[str, Any]]
+    years: List[Dict[str, Any]]
+    source: str
+    as_of: str
+
+
 _PERIOD_RE = re.compile(r"^(\d+)(d|mo|y)$")
 
 
@@ -137,3 +150,6 @@ class MarketDataProvider(ABC):
 
     def earnings_dates(self, symbol: str) -> EarningsDatesResult:
         raise NotSupported(f"{self.name} does not provide earnings dates")
+
+    def statements(self, symbol: str) -> StatementsResult:
+        raise NotSupported(f"{self.name} does not provide financial statements")

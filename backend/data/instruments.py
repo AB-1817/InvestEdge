@@ -101,6 +101,10 @@ class InstrumentMaster:
         hits.sort()
         return [{"symbol": sym, "name": name or None} for _, _, sym, name in hits[:limit]]
 
+    def isin(self, symbol: str) -> Optional[str]:
+        rec = self._by_symbol.get(symbol.upper().replace(".NS", "").replace(".BO", ""))
+        return (rec.get("isin") or str(rec["instrument_key"]).partition("|")[2] or None) if rec else None
+
     def upstox_key(self, symbol: str) -> Optional[str]:
         s = symbol.upper()
         if s in UPSTOX_INDEX_KEYS:

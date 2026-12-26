@@ -24,7 +24,7 @@ def test_no_duplicate_routes():
 def test_expected_endpoints_still_served():
     paths = {p for p, _ in iter_routes(main.app.routes)}
     for p in ("/api/patterns", "/api/opportunity", "/api/portfolio", "/api/portfolio/doctor", "/api/market/regime",
-              "/api/market/indices", "/api/earnings/predict/{symbol}", "/api/earnings/event-study/{symbol}",
+              "/api/market/indices", "/api/earnings/predict/{symbol}", "/api/earnings/event-study/{symbol}", "/api/earnings/results/{symbol}",
               "/api/news", "/api/news/stream", "/api/news/synthesize", "/api/chat", "/healthz", "/readyz"):
         assert p in paths, p
 
