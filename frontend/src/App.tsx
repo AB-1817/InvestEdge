@@ -12,6 +12,7 @@ import TopNav from "./components/TopNav";
 import { ErrorState, Loading, SkipLink } from "./components/ui/States";
 import { configError } from "./config";
 import { idForPath, pathFor } from "./routes";
+import { forgetCompanies } from "./lib/symbol";
 import { ThemeProvider } from "./theme";
 
 const Dashboard = lazy(() => import("./components/Dashboard"));
@@ -60,7 +61,7 @@ function Shell() {
   return (
     <div className="app-shell">
       <SkipLink target="main" />
-      <TopNav user={user} onSignOut={() => void supabase?.auth.signOut()} />
+      <TopNav user={user} onSignOut={() => { forgetCompanies(); void supabase?.auth.signOut(); }} />
       <main id="main" className="main-content" tabIndex={-1}>
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<Loading />}>
@@ -91,7 +92,10 @@ function Shell() {
 }
 
 export default function App() {
-  const client = useMemo(makeQueryClient, []);
+  // A fresh cache for each account, so nobody sees the previous user's portfolio on a shared computer.
+  const userId = useSession()?.user.id;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const client = useMemo(makeQueryClient, [userId]);
   if (configError) {
     return (
       <div style={{ padding: 24 }}>

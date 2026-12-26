@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderMarkdown } from "./ChatUI";
-import { parseHoldings } from "./Portfolio";
+import { parseHoldings, sortHoldings, toCsv } from "./portfolio/holdings";
 import Tick from "./ui/Tick";
 
 describe("parseHoldings", () => {
@@ -30,6 +30,26 @@ describe("parseHoldings", () => {
   });
   it("combines repeated symbols with a quantity-weighted average price", () => {
     expect(parseHoldings("TCS 10 3000\nTCS 30 4000")).toEqual([{ symbol: "TCS", qty: 40, avg_cost: 3750 }]);
+  });
+});
+
+describe("holdings table", () => {
+  const rows = [
+    { symbol: "A", qty: 1, avg_cost: 10, current_price: 12, pnl: 2, pnl_pct: 20 },
+    { symbol: "B", qty: 2, avg_cost: 10, current_price: null, pnl: null },
+    { symbol: "C", qty: 3, avg_cost: 10, current_price: 5, pnl: -15, pnl_pct: -50 },
+  ];
+  it("keeps holdings without a figure last in both directions", () => {
+    expect(sortHoldings(rows, "pnl", true).map((h) => h.symbol)).toEqual(["A", "C", "B"]);
+    expect(sortHoldings(rows, "pnl", false).map((h) => h.symbol)).toEqual(["C", "A", "B"]);
+  });
+  it("exports missing prices as blanks and can be read back in", () => {
+    const csv = toCsv(rows, "stub", "2026-01-01");
+    expect(csv.split("\r\n")[2]).toBe("B,2,10,,20,,,,,");
+    expect(parseHoldings(csv)).toEqual(rows.map(({ symbol, qty, avg_cost }) => ({ symbol, qty, avg_cost })));
+  });
+  it("never exports text a spreadsheet would run as a formula", () => {
+    expect(toCsv([{ symbol: "=HYPERLINK(1)", qty: 1, avg_cost: 1 }])).toContain("'=HYPERLINK(1)");
   });
 });
 

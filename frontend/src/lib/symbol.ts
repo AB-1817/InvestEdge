@@ -21,6 +21,8 @@ export function rememberCompany(symbol: string) {
   localStorage.setItem(RECENT_KEY, JSON.stringify([s, ...recentCompanies().filter((x) => x !== s)].slice(0, 8)));
 }
 
+export const forgetCompanies = () => localStorage.removeItem(RECENT_KEY);
+
 /** The value once it has stopped changing for `ms`, so typing doesn't send a request per key. */
 export function useSettled<T>(value: T, ms = 160): T {
   const [settled, setSettled] = useState(value);

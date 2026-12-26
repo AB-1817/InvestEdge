@@ -274,12 +274,46 @@ export interface DoctorResult {
   as_of?: string;
 }
 /** Prices, P&L and indicator readings. No AI provider is involved. */
-export const useAnalyzePortfolio = () =>
-  useMutation({
-    mutationFn: async (holdings: HoldingInput[]) => ({
-      portfolio: await apiFetch<PortfolioResult>("/api/portfolio", { method: "POST", body: { holdings } }),
-    }),
+export const usePortfolioAnalysis = (holdings: HoldingInput[]) =>
+  useQuery({
+    queryKey: ["portfolio-analysis", holdings.map((h) => [h.symbol, h.qty, h.avg_cost])],
+    enabled: holdings.length > 0,
+    staleTime: 60_000,
+    // Editing one holding keeps the rest of the table on screen while prices reload.
+    placeholderData: (prev: PortfolioResult | undefined) => prev,
+    queryFn: ({ signal }) => apiFetch<PortfolioResult>("/api/portfolio", { method: "POST", body: { holdings: holdings.map(({ symbol, qty, avg_cost }) => ({ symbol, qty, avg_cost })) }, signal }),
   });
+
+export type PerformanceRange = "1mo" | "6mo" | "1y";
+export interface Mover { symbol: string; change: number; change_pct: number | null }
+export interface PortfolioPerformance {
+  status: "ok" | "empty";
+  range: PerformanceRange;
+  basis: string;
+  day: { session: string; change: number; change_pct: number | null; holdings: Mover[]; left_out: string[] } | null;
+  period: {
+    from: string; to: string; change: number; change_pct: number | null; benchmark_change_pct: number | null;
+    holdings: Mover[]; left_out: string[];
+    series: { time: string; portfolio: number; benchmark: number | null }[];
+    volatility_pct: number | null;
+    worst_fall: { pct: number; from: string; to: string } | null;
+  } | null;
+  concentration: { largest: { symbol: string; pct: number }; top3_pct: number; count: number } | null;
+  no_price: string[];
+  source?: string;
+  as_of?: string;
+}
+export const usePortfolioPerformance = (range: PerformanceRange, enabled: boolean) =>
+  useQuery({
+    queryKey: ["portfolio-performance", range],
+    enabled,
+    staleTime: 60_000,
+    placeholderData: (prev: PortfolioPerformance | undefined) => prev,
+    queryFn: ({ signal }) => apiFetch<PortfolioPerformance>(`/api/me/portfolio/performance?range=${range}`, { signal }),
+  });
+export interface PortfolioSectors { sectors: Record<string, string>; unknown: string[]; source?: string; as_of?: string }
+export const usePortfolioSectors = (enabled: boolean) =>
+  useQuery({ queryKey: ["portfolio-sectors"], enabled, retry: false, staleTime: 60 * 60_000, queryFn: ({ signal }) => apiFetch<PortfolioSectors>("/api/me/portfolio/sectors", { signal }) });
 
 /** Health score and AI commentary. Sends the holdings to the AI provider, so it runs only when asked. */
 export const usePortfolioDoctor = () =>
@@ -315,13 +349,15 @@ export const usePortfolioUpdates = (enabled: boolean) =>
     queryFn: ({ signal }) => apiFetch<PortfolioUpdates>("/api/me/portfolio/updates", { signal }),
   });
 
+/** Everything worked out from the saved holdings, so all of it is refreshed when they change. */
+const PORTFOLIO_VIEWS = ["saved-portfolio", "portfolio-updates", "portfolio-performance", "portfolio-sectors"];
+
 export const useSavePortfolio = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (holdings: HoldingInput[]) => apiFetch<SavedPortfolio>("/api/me/portfolio", { method: "PUT", body: { holdings } }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["saved-portfolio"] });
-      void qc.invalidateQueries({ queryKey: ["portfolio-updates"] });
+      for (const key of PORTFOLIO_VIEWS) void qc.invalidateQueries({ queryKey: [key] });
     },
   });
 };
@@ -331,7 +367,7 @@ export const useDeletePortfolio = () => {
   return useMutation({
     mutationFn: () => apiFetch<null>("/api/me/portfolio", { method: "DELETE" }),
     onSuccess: () => {
-      qc.removeQueries({ queryKey: ["portfolio-updates"] });
+      for (const key of PORTFOLIO_VIEWS.slice(1)) qc.removeQueries({ queryKey: [key] });
       void qc.invalidateQueries({ queryKey: ["saved-portfolio"] });
     },
   });

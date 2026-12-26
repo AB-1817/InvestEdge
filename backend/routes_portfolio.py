@@ -4,14 +4,17 @@ Holdings are personal data. They are stored per user, returned only to that user
 """
 import asyncio
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import news_feeds
+import portfolio_performance as perf
 from auth import AuthUser, current_user
 from common import _now_iso
+from data import get_market_data
+from data.base import DataUnavailable, SymbolNotFound
 from db.portfolio_repo import MAX_HOLDINGS, PortfolioRepository
 from filings.feeds import FUNDS_AND_DEBT
 from filings.feeds import SOURCE as FILINGS_SOURCE
@@ -19,10 +22,16 @@ from routers.news import _feed_source, fetch_news_feed
 from routers.radar import filings_snapshot
 from symbols import Symbol
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 router = APIRouter(prefix="/api/me/portfolio", tags=["Portfolio"])
 
 PER_HOLDING = 3          # headlines and filings shown under each holding
 NEWS_CONCURRENCY = 5
+PRICE_CONCURRENCY = 5
+BENCHMARK = "^NSEI"
+BASIS = "Your current holdings over this period"
 
 
 class SavedHoldingIn(BaseModel):
@@ -143,3 +152,86 @@ async def portfolio_updates(user: AuthUser = Depends(current_user)) -> Dict[str,
         "last_seen_at": last_seen.isoformat() if last_seen else None,
         "as_of": datetime.now(timezone.utc).isoformat(),
     }
+
+
+async def _closes(ticker: str, period: str) -> Optional[Tuple["pd.Series[float]", str, str]]:
+    try:
+        r = await asyncio.to_thread(get_market_data().history, ticker, period)
+    except (SymbolNotFound, DataUnavailable):
+        return None
+    if "close" not in r.frame.columns or r.frame.empty:
+        return None
+    return perf.daily(r.frame["close"]), r.source, r.as_of
+
+
+@router.get("/performance")
+async def portfolio_performance(range: Literal["1mo", "6mo", "1y"] = "6mo",
+                                user: AuthUser = Depends(current_user)) -> Dict[str, Any]:
+    """Today's change, the period against the Nifty 50, and concentration, for the saved holdings.
+
+    Purchase dates are not stored, so the period describes the current holdings and is labelled that way."""
+    holdings = await PortfolioRepository.list(user.id)
+    if not holdings:
+        return {"status": "empty", "range": range, "as_of": _now_iso()}
+    qty = {h["symbol"]: int(h["qty"]) for h in holdings}
+    sem = asyncio.Semaphore(PRICE_CONCURRENCY)
+
+    async def _one(ticker: str) -> Optional[Tuple["pd.Series[float]", str, str]]:
+        async with sem:
+            return await _closes(ticker, range)
+
+    *results, bench = await asyncio.gather(*[_one(f"{s}.NS") for s in qty], _one(BENCHMARK))
+    found = {s: r for s, r in zip(qty, results, strict=True) if r is not None}
+    if not found:
+        return {"status": "unavailable", "source": "market data", "as_of": _now_iso()}
+    closes = {s: r[0] for s, r in found.items()}
+    return {
+        "status": "ok", "range": range, "basis": BASIS,
+        "day": perf.day_change(closes, qty),
+        "period": perf.period(closes, qty, bench[0] if bench else None),
+        "concentration": perf.concentration(closes, qty),
+        "no_price": [s for s in qty if s not in found],
+        "source": ", ".join(sorted({r[1] for r in found.values()})),
+        "as_of": max(r[2] for r in found.values()),
+    }
+
+
+@router.get("/sectors")
+async def portfolio_sectors(user: AuthUser = Depends(current_user)) -> Dict[str, Any]:
+    """Sector of each saved holding, only where the data source names one. Kept apart from prices because
+    company profiles are often blocked, and that must not delay or fail the rest of the page."""
+    symbols = [h["symbol"] for h in await PortfolioRepository.list(user.id)]
+
+    async def _sector(sym: str) -> Tuple[Optional[str], str, str]:
+        r = await asyncio.to_thread(get_market_data().fundamentals, f"{sym}.NS")
+        return r.info.get("sector") or None, r.source, r.as_of
+
+    # Ask for one first. If profiles are blocked, forty-nine more failures would trip the provider's circuit
+    # breaker and take prices down with them.
+    got: Dict[str, Tuple[Optional[str], str, str]] = {}
+    rest = list(symbols)
+    while rest and not got:
+        sym = rest.pop(0)
+        try:
+            got[sym] = await _sector(sym)
+        except SymbolNotFound:
+            continue
+        except DataUnavailable:
+            break
+    if not got:
+        return {"status": "unavailable", "source": "company profiles", "as_of": _now_iso()}
+    sem = asyncio.Semaphore(PRICE_CONCURRENCY)
+
+    async def _rest(sym: str) -> None:
+        async with sem:
+            try:
+                got[sym] = await _sector(sym)
+            except (SymbolNotFound, DataUnavailable):
+                pass
+
+    await asyncio.gather(*[_rest(s) for s in rest])
+    known = {s: v[0] for s, v in got.items() if v[0]}
+    if not known:
+        return {"status": "unavailable", "source": "company profiles", "as_of": _now_iso()}
+    return {"status": "ok", "sectors": known, "unknown": [s for s in symbols if s not in known],
+            "source": ", ".join(sorted({v[1] for v in got.values()})), "as_of": max(v[2] for v in got.values())}

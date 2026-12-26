@@ -76,14 +76,14 @@ test("a saved portfolio opens with each holding's headlines and filings", async 
   const doctorCalls: string[] = [];
   page.on("request", (r) => { if (r.url().includes("/api/portfolio/doctor")) doctorCalls.push(r.url()); });
   await page.goto("/portfolio");
-  await expect(page.getByText("Your saved portfolio · 1 holding")).toBeVisible();
+  await expect(page.getByText("Value of 1 holding")).toBeVisible();
   await expect(page.getByText("1 new since your last visit")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "TCS signs a cloud deal" })).toHaveAttribute("href", "https://example.test/tcs");
   await expect(page.getByRole("link", { name: "Board meeting intimation" })).toHaveAttribute("href", /nseindia\.com/);
   await expect(page.getByRole("button", { name: "Get AI commentary" })).toBeVisible();
   expect(doctorCalls).toHaveLength(0);   // holdings reach the AI provider only on request
-  await page.getByRole("button", { name: "Edit holdings" }).click();
+  await page.getByRole("button", { name: "Edit all" }).click();
   await expect(page.getByRole("textbox")).toHaveValue("TCS 5 3800");
 });
 
