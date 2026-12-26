@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     # Market headlines from publisher RSS feeds (news_feeds.py). Terms not yet reviewed; set false to disable.
     publisher_rss_news: bool = Field(default=True, alias="PUBLISHER_RSS_NEWS")
     amfi_funds: bool = Field(default=True, alias="AMFI_FUNDS")
+    sebi_ipos: bool = Field(default=True, alias="SEBI_IPOS")
 
     @property
     def is_production(self) -> bool:

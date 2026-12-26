@@ -21,6 +21,7 @@ Pre-launch. The code runs and is tested, but some pieces have only been checked 
 - **Earnings event study and setup score.** Historical price reactions around results. The score is an uncalibrated heuristic and is not called a probability.
 - **Signal track record.** A ledger of past signals, resolved against Nifty 50 after set horizons. Small samples are flagged.
 - **Mutual funds.** Every open scheme from AMFI's daily NAV file: search, returns ranked within a SEBI category, rolling returns, falls, monthly-investment results, the yearly cost of a Regular plan, and the funds a user holds. Sector, index and other unlike funds are not ranked.
+- **IPOs.** Main-board issues from SEBI's public filings: opening and closing dates, issue size, how much money goes to the company and how much to selling shareholders, what it is for, three years of results, and the company's own top risks, each read from its prospectus and linked to it. Price bands, subscription figures and SME issues are not covered yet.
 
 ## Stack
 

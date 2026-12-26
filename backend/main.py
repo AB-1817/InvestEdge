@@ -24,6 +24,7 @@ from data.instruments import master as instrument_master  # noqa: E402
 from db.bootstrap import ensure_schema  # noqa: E402
 from db.session import dispose_engine  # noqa: E402
 from funds.amfi import directory as fund_directory  # noqa: E402
+from ipos import service as ipo_service  # noqa: E402
 from logging_setup import RequestContextMiddleware, configure_logging, request_id_var  # noqa: E402
 from observability.routes import router as metrics_router  # noqa: E402
 from rag.embeddings import get_embedding_provider  # noqa: E402
@@ -31,6 +32,7 @@ from rag.routes import router as rag_router  # noqa: E402
 from rate_limiter import RateLimitMiddleware  # noqa: E402
 from routers import analysis, health, market, news, radar, search  # noqa: E402
 from routes_funds import router as funds_router  # noqa: E402
+from routes_ipos import router as ipos_router  # noqa: E402
 from routes_me import router as me_router  # noqa: E402
 from routes_portfolio import router as portfolio_router  # noqa: E402
 from routes_track_record import router as track_record_router  # noqa: E402
@@ -91,9 +93,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await _load_instrument_master_at_startup()
         warmup = asyncio.create_task(_warmup_background())
         refresher = asyncio.create_task(_refresh_master_daily())
+        ipo_watch = asyncio.create_task(ipo_service.keep_current())
     yield
     if not testing():
         refresher.cancel()
+        ipo_watch.cancel()
         warmup.cancel()
     await dispose_engine()
 
@@ -157,7 +161,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 app.add_middleware(RequestContextMiddleware)
 
-for _router in (health.router, backtest_router, chat_router, me_router, portfolio_router, funds_router, track_record_router, rag_router,
+for _router in (health.router, backtest_router, chat_router, me_router, portfolio_router, funds_router, ipos_router, track_record_router, rag_router,
                 agents_v2_router, metrics_router, analysis.router, market.router, news.router, radar.router,
                 search.router):
     app.include_router(_router)

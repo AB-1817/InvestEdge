@@ -22,6 +22,8 @@ const CompanyIndex = lazy(() => import("./components/Company").then((m) => ({ de
 const Portfolio = lazy(() => import("./components/Portfolio"));
 const Funds = lazy(() => import("./components/funds/Funds"));
 const Fund = lazy(() => import("./components/funds/Fund"));
+const Ipos = lazy(() => import("./components/ipos/Ipos"));
+const IpoPage = lazy(() => import("./components/ipos/IpoPage"));
 const NewsRAG = lazy(() => import("./components/NewsRAG"));
 const EarningsPredictor = lazy(() => import("./components/EarningsPredictor"));
 const MarketRegime = lazy(() => import("./components/MarketRegime"));
@@ -78,6 +80,8 @@ function Shell() {
               <Route path="/portfolio" element={<Portfolio />} />
               <Route path="/funds" element={<Funds />} />
               <Route path="/funds/:code" element={<Fund />} />
+              <Route path="/ipos" element={<Ipos />} />
+              <Route path="/ipos/:slug" element={<IpoPage />} />
               <Route path="/news" element={<NewsRAG />} />
               <Route path="/earnings" element={<EarningsPredictor />} />
               <Route path="/regime" element={<MarketRegime />} />

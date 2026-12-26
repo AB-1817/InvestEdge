@@ -159,6 +159,23 @@ class SavedFund(Base):
     updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
 
 
+class IpoFiling(Base):
+    """An offer document on SEBI's site, and what was read from its short version. Public, not tied to a user."""
+    __tablename__ = "ipo_filings"
+    sebi_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    company: Mapped[str] = mapped_column(String(200))
+    slug: Mapped[str] = mapped_column(String(120), index=True)
+    stage: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(300))
+    url: Mapped[str] = mapped_column(String(500))
+    pdf_url: Mapped[Optional[str]] = mapped_column(String(1000))
+    filed_on: Mapped[date] = mapped_column(Date, index=True)
+    facts: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON(none_as_null=True))
+    facts_version: Mapped[int] = mapped_column(Integer, default=0)
+    seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
 EMBED_DIM = 384
 
 

@@ -310,6 +310,8 @@ pyjwt==2.15.1
     #   redis
 pyotp==2.12.5
     # via investedge
+pypdf==7.4.2
+    # via investedge
 pyreadline3==3.6.1 ; python_full_version < '3.11' and sys_platform == 'win32'
     # via humanfriendly
 pytest==9.2.0
@@ -416,6 +418,7 @@ typing-extensions==4.16.0
     #   pydantic-core
     #   pydantic-settings
     #   pyjwt
+    #   pypdf
     #   pytest-asyncio
     #   sqlalchemy
     #   starlette

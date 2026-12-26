@@ -30,6 +30,7 @@ dependencies = [
     "opentelemetry-exporter-otlp-proto-http>=1.25.0",
     "opentelemetry-instrumentation-fastapi>=0.46b0",
     "defusedxml>=0.7.1",
+    "pypdf>=5.0",
 ]
 
 [dependency-groups]
