@@ -9,6 +9,8 @@ test("shows value, the period against the index, and names what was left out", a
   await expect(page.getByRole("img", { name: /Your current holdings changed \+12\.06%.*Nifty 50 \+6\.61%/ })).toBeVisible();
   await expect(page.getByText(/not your actual return/)).toBeVisible();
   await expect(page.getByText("INFY, 43.9%")).toBeVisible();
+  // Only the content area scrolls; a second, outer scrollbar means something escaped it.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(1);
 });
 
 test("the table still works when history and sectors are down", async ({ page }) => {

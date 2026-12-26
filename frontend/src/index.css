@@ -313,6 +313,7 @@ textarea.input { padding: 12px 16px; line-height: 1.5; }
   min-height: 0;
   outline: none;
   overflow-y: auto;
+  position: relative; /* keeps visually hidden text inside this scroller instead of stretching the page */
   display: flex;
   flex-direction: column;
   background: var(--canvas);

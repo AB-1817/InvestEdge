@@ -109,6 +109,13 @@ async def _warmup_background() -> None:
         logger.warning("Warmup notice: %s", e)
 
 
+def _cors_for(request: Request) -> dict[str, str]:
+    """A crash is answered outside CORSMiddleware. Without this header the browser hides the answer and the app
+    reports that the server cannot be reached."""
+    origin = request.headers.get("origin")
+    return {"Access-Control-Allow-Origin": origin, "Vary": "Origin"} if origin and origin in get_cors_origins() else {}
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception) -> Any:
     if isinstance(exc, HTTPException):
@@ -127,7 +134,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> Any:
     return JSONResponse(
         status_code=500,
         content={"detail": "An internal server error occurred processing your request.", "request_id": rid},
-        headers={"x-request-id": rid or ""},
+        headers={"x-request-id": rid or "", **_cors_for(request)},
     )
 
 app.add_middleware(RateLimitMiddleware)

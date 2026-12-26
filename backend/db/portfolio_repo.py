@@ -10,13 +10,18 @@ from db.session import session_scope
 MAX_HOLDINGS = 50
 
 
+def _utc(t: datetime) -> datetime:
+    """SQLite drops the timezone. Times are always written in UTC, so put it back before anything compares them."""
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
 class PortfolioRepository:
     @staticmethod
     async def list(user_id: str) -> List[Dict[str, Any]]:
         async with session_scope() as s:
             rows = (await s.execute(select(SavedHolding).where(SavedHolding.user_id == user_id)
                                     .order_by(SavedHolding.position, SavedHolding.id))).scalars().all()
-        return [{"symbol": r.symbol, "qty": r.qty, "avg_cost": r.avg_cost, "updated_at": r.updated_at.isoformat()}
+        return [{"symbol": r.symbol, "qty": r.qty, "avg_cost": r.avg_cost, "updated_at": _utc(r.updated_at).isoformat()}
                 for r in rows]
 
     @staticmethod
@@ -41,7 +46,7 @@ class PortfolioRepository:
     async def last_seen(user_id: str) -> Optional[datetime]:
         async with session_scope() as s:
             visit = await s.get(PortfolioVisit, user_id)
-            return visit.last_seen_at if visit else None
+            return _utc(visit.last_seen_at) if visit else None
 
     @staticmethod
     async def mark_seen(user_id: str, when: Optional[datetime] = None) -> datetime:

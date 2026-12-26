@@ -72,3 +72,19 @@ def test_cors_allows_saving_and_deleting_a_portfolio():
         })
         assert res.status_code == 200, method
         assert method in res.headers.get("access-control-allow-methods", "")
+
+
+def test_a_crash_is_readable_by_the_app_but_not_by_other_sites(monkeypatch):
+    import routes_portfolio
+
+    async def _boom(*_a):
+        raise TypeError("boom")
+
+    monkeypatch.setattr(routes_portfolio.PortfolioRepository, "list", _boom)
+    c = TestClient(app, raise_server_exceptions=False)
+    ours = "https://invest-edge-eight.vercel.app"
+    r = c.get("/api/me/portfolio", headers={"Origin": ours})
+    assert r.status_code == 500 and r.headers["access-control-allow-origin"] == ours
+    assert "boom" not in r.text
+    r = c.get("/api/me/portfolio", headers={"Origin": "https://elsewhere.example"})
+    assert "access-control-allow-origin" not in r.headers

@@ -153,6 +153,30 @@ def test_sqlite_dev_database_works_without_postgres(tmp_path, monkeypatch):
         run(ensure_schema(production=True))
 
 
+def test_a_second_portfolio_visit_works_on_sqlite(tmp_path, monkeypatch):
+    """SQLite returns times without a zone; comparing one with a headline's time used to crash the page."""
+    import routes_portfolio
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'dev.db').as_posix()}")
+    reset_settings_cache()
+    dbs.set_database_url(None)
+    run(ensure_schema(production=False))
+
+    async def _news(*_a, **_k):
+        return [{"title": "TCS", "time": "2099-01-01T00:00:00+00:00", "source": "stub"}]
+
+    async def _filings():
+        return {"items": [], "fetched_at": "2026-01-01T00:00:00+00:00"}
+
+    monkeypatch.setattr(routes_portfolio, "fetch_news_feed", _news)
+    monkeypatch.setattr(routes_portfolio, "filings_snapshot", _filings)
+    c = TestClient(app)
+    c.put("/api/me/portfolio", json={"holdings": [{"symbol": "TCS", "qty": 1, "avg_cost": 1}]})
+    c.post("/api/me/portfolio/seen")
+    r = c.get("/api/me/portfolio/updates")
+    assert r.status_code == 200
+    assert r.json()["holdings"][0]["news"][0]["new"] is True
+
+
 # ── Jobs ─────────────────────────────────────────────────────────────────────
 
 def test_enqueue_runs_inline_only_without_redis(monkeypatch):
