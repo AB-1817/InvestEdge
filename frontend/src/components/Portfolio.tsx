@@ -8,6 +8,7 @@ import {
 import css from "./Portfolio.module.css";
 import Disclaimer from "./Disclaimer";
 import { ErrorState, Loading, Provenance, UnavailableState } from "./ui/States";
+import SymbolLink from "./ui/SymbolLink";
 
 const c = (n: string) => `var(${n})`;
 
@@ -440,18 +441,18 @@ export default function Portfolio() {
                 </div>
               );
               const pos = (h.pnl ?? 0) >= 0;
-              const sigMap = {
+              const sigMap: Record<string, { bg: string; text: string; label: string }> = {
                 oversold:    { bg: "var(--up-soft)", text: "var(--up)", label: "Oversold reading" },
                 neutral:     { bg: "var(--primary-soft)", text: "var(--primary)", label: "No strong reading" },
                 overbought:  { bg: "var(--down-soft)", text: "var(--down)", label: "Overbought reading" },
                 below_trend: { bg: "var(--down-soft)", text: "var(--down)", label: "Below 50-day average" },
               };
-              const sig = sigMap[h.signal ?? "neutral"];
+              const sig = sigMap[h.signal ?? ""] ?? { bg: "transparent", text: "var(--muted)", label: "No reading" };
               return (
                 <div key={i} style={{ borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "14px 24px", alignItems: "center" }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}>{h.symbol}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: c("--text-primary"), marginBottom: 2 }}><SymbolLink symbol={h.symbol} /></div>
                     {h.weight_pct && <div style={{ fontSize: 11, color: c("--text-muted") }}>{h.weight_pct}% of portfolio</div>}
                   </div>
                   <div style={{ fontSize: 13, color: c("--text-primary") }}>{h.qty}</div>

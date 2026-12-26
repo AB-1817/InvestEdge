@@ -56,6 +56,7 @@ test.describe("shell", () => {
 test("a saved portfolio opens with each holding's headlines and filings", async ({ page }) => {
   const recent = new Date(Date.now() - 30 * 60_000).toISOString();
   await setup(page, {
+    // "hold" is a signal this version doesn't know: the page must survive a backend of a different age.
     "/api/me/portfolio": { holdings: [{ symbol: "TCS", qty: 5, avg_cost: 3800, updated_at: recent }], last_seen_at: recent },
     "/api/portfolio": {
       holdings: [{ symbol: "TCS", qty: 5, avg_cost: 3800, current_price: 4000, pnl: 1000, pnl_pct: 5.26, weight_pct: 100, signal: "hold" }],
@@ -94,7 +95,7 @@ test("signed-out visitors see the landing page, then the sign-in form, not the a
   await page.getByRole("link", { name: "Create an account" }).first().click();
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.getByRole("button", { name: /create account|sign up/i }).first()).toBeVisible();
-  await page.goto("/stocks");
+  await page.goto("/company/TCS");
   await expect(page.getByRole("button", { name: /sign in|log in|continue/i }).first()).toBeVisible();
 });
 

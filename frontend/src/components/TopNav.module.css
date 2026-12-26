@@ -102,6 +102,10 @@
 
 /* Right: theme and account */
 .right { justify-self: end; display: flex; align-items: center; gap: 4px; }
+.search { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin-right: 4px; border: 1px solid var(--hairline); border-radius: var(--r-pill); background: transparent; color: var(--body); font: inherit; font-size: 14px; cursor: pointer; transition: background-color 0.16s ease, color 0.16s ease; }
+.search:hover { background: var(--surface-soft); color: var(--ink); }
+.search kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+@media (max-width: 1160px) { .search { width: 40px; height: 40px; padding: 0; justify-content: center; border-color: transparent; } .search span, .search kbd { display: none; } }
 .iconBtn {
   width: 40px;
   height: 40px;

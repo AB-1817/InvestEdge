@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ApiError, apiFetch } from "../api";
 import type { ChatResponse, PatternResult } from "../queries";
 import { renderMarkdown } from "../lib/markdown";
-import CandleChart from "./CandleChart";
+import PriceChart from "./PriceChart";
 import s from "./ChatUI.module.css";
 import Disclaimer from "./Disclaimer";
 import LLMMetricsPanel from "./LLMMetricsPanel";
@@ -44,7 +44,7 @@ function Bubble({ msg }: { msg: Msg }) {
   }
   return (
     <div className={s.answer}>
-      {msg.chart && <CandleChart data={msg.chart.chart_data} symbol={msg.chart.display} signals={msg.chart.signals ?? []} />}
+      {msg.chart && <PriceChart data={msg.chart.chart_data} symbol={msg.chart.display} />}
       <div className={s.answerText}>{renderMarkdown(msg.content)}</div>
       {msg.traceId && <div className={s.trace}>Reference {msg.traceId}</div>}
     </div>

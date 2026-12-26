@@ -21,12 +21,12 @@ export const ONBOARDING_STEPS = [
     description: "See Indian equity indices and market headlines. Each figure shows its source and time, or says when data is unavailable.",
   },
   {
-    id: "stocks",
-    view: "stocks",
-    targetSelector: "[data-onboarding-nav='stocks']",
-    badge: "Stock analysis",
-    title: "Explore a Stock",
-    description: "Search an NSE ticker for price charts, technical indicators (RSI, EMA 20/50, MACD) and an AI-written summary of them.",
+    id: "company",
+    view: "company",
+    targetSelector: "[data-onboarding-nav='company']",
+    badge: "Companies",
+    title: "Open a Company",
+    description: "Search by name or NSE symbol for one page with the chart, indicators, fundamentals, headlines and filings. Press Ctrl+K anywhere to jump to a company.",
   },
   {
     id: "chat",

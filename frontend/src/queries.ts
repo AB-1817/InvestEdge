@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isUnavailable, type Unavailable } from "./api";
+import { baseSymbol, isSymbol } from "./lib/symbol";
 
 export interface IndexQuote {
   price: number;
@@ -130,6 +131,32 @@ export interface Opportunity {
 export const useOpportunity = (symbol: string) =>
   useQuery({ queryKey: ["opportunity", symbol], queryFn: ({ signal }) => apiFetch<Opportunity>("/api/opportunity", { method: "POST", body: { symbol }, signal }) });
 
+export interface SymbolMatch {
+  symbol: string;
+  name: string | null;
+}
+const symbolSearch = (q: string) => ({
+  queryKey: ["symbol-search", q.toLowerCase()],
+  retry: false,
+  staleTime: 60 * 60_000,
+  queryFn: ({ signal }: { signal: AbortSignal }) => apiFetch<{ results?: SymbolMatch[] }>(`/api/symbols/search?q=${encodeURIComponent(q)}`, { signal }),
+});
+export const useSymbolSearch = (q: string) =>
+  useQuery({ ...symbolSearch(q), enabled: q.length > 0, placeholderData: (prev: { results?: SymbolMatch[] } | undefined) => prev });
+
+/** Turns typed text into a symbol. It asks for exactly that text, because the list on screen may still be for
+ *  the previous keystroke. An exact symbol wins; if the list is down, a well-formed symbol is taken as typed. */
+export function useFindSymbol() {
+  const client = useQueryClient();
+  return async (text: string): Promise<string | null> => {
+    const typed = baseSymbol(text);
+    if (!typed) return null;
+    const found = await client.fetchQuery(symbolSearch(text.trim())).then((d) => d.results ?? [], () => []);
+    if (found.some((r) => r.symbol === typed)) return typed;
+    return found[0]?.symbol ?? (isSymbol(typed) ? typed : null);
+  };
+}
+
 interface AgentCard {
   badge?: string;
   highlight?: string;
@@ -147,8 +174,8 @@ export interface Explanation {
   source?: string;
   as_of?: string;
 }
-export const useExplanation = (symbol: string) =>
-  useQuery({ queryKey: ["explain", symbol], queryFn: ({ signal }) => apiFetch<Explanation>(`/api/orchestrate/explain/${encodeURIComponent(symbol)}`, { signal }) });
+export const useExplanation = (symbol: string, enabled: boolean) =>
+  useQuery({ queryKey: ["explain", symbol], enabled, staleTime: 10 * 60_000, queryFn: ({ signal }) => apiFetch<Explanation>(`/api/orchestrate/explain/${encodeURIComponent(symbol)}`, { signal }) });
 
 export interface Candle {
   time?: string;
@@ -158,6 +185,8 @@ export interface Candle {
   close?: number | null;
   ema20?: number | null;
   ema50?: number | null;
+  ema200?: number | null;
+  volume?: number | null;
 }
 export interface PatternSignal {
   type: string;
@@ -167,6 +196,7 @@ export interface PatternSignal {
 }
 export interface PatternResult {
   display: string;
+  name?: string | null;
   bias: string;
   bias_counts?: { bullish: number; bearish: number };
   price: {
@@ -193,6 +223,8 @@ export const usePatterns = (symbol: string | null, period: "3mo" | "6mo" | "1y")
   useQuery({
     queryKey: ["patterns", symbol, period],
     enabled: !!symbol,
+    // Changing the period keeps the current chart on screen until the new one arrives.
+    placeholderData: (prev: PatternResult | undefined) => prev,
     queryFn: ({ signal }) => apiFetch<PatternResult>("/api/patterns", { method: "POST", body: { symbol, period }, signal }),
   });
 

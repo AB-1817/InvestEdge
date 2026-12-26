@@ -5,6 +5,7 @@ import { useTrackDetail, useTrackSignals, useTrackSummary, type TrackSummary } f
 import Disclaimer from "./Disclaimer";
 import { QueryBoundary } from "./ui/QueryBoundary";
 import { ErrorState } from "./ui/States";
+import SymbolLink from "./ui/SymbolLink";
 
 const HORIZONS = [{ days: 1, label: "+1 trading day" }, { days: 5, label: "+5 trading days" }, { days: 15, label: "+15 trading days" }];
 const RESULTS = ["ALL", "SUCCESS", "FAILURE", "NEUTRAL"] as const;
@@ -148,7 +149,7 @@ export default function SignalTrackRecord() {
                 return (
                   <div key={s.signal_id} role="row" data-keep-cols style={{ minWidth: 900, display: "grid", gridTemplateColumns: COLS, padding: "12px 20px", borderBottom: "1px solid var(--border)", alignItems: "center", fontSize: 13 }}>
                     <div role="cell">{s.signal_timestamp?.slice(0, 10)}</div>
-                    <div role="cell" style={{ fontWeight: 700 }}>{s.symbol}</div>
+                    <div role="cell" style={{ fontWeight: 700 }}><SymbolLink symbol={s.symbol} /></div>
                     <div role="cell" style={{ fontSize: 12 }}>{s.signal_type}</div>
                     <div role="cell">₹{s.signal_price}</div>
                     <div role="cell">{s.evaluation_date || "Pending"}</div>

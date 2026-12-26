@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import OpportunityRadar from "./OpportunityRadar";
 
 const body = {
@@ -20,7 +21,7 @@ function mount(res: () => Response) {
   vi.stubGlobal("fetch", fn);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OpportunityRadar />
+      <MemoryRouter><OpportunityRadar /></MemoryRouter>
     </QueryClientProvider>,
   );
   return fn;

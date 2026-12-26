@@ -16,8 +16,8 @@ import { ThemeProvider } from "./theme";
 
 const Dashboard = lazy(() => import("./components/Dashboard"));
 const ChatUI = lazy(() => import("./components/ChatUI"));
-const StocksAnalysis = lazy(() => import("./components/StocksAnalysis"));
-const ChartIntelligence = lazy(() => import("./components/ChartIntelligence"));
+const Company = lazy(() => import("./components/Company"));
+const CompanyIndex = lazy(() => import("./components/Company").then((m) => ({ default: m.CompanyIndex })));
 const Portfolio = lazy(() => import("./components/Portfolio"));
 const NewsRAG = lazy(() => import("./components/NewsRAG"));
 const EarningsPredictor = lazy(() => import("./components/EarningsPredictor"));
@@ -68,8 +68,10 @@ function Shell() {
             <Routes>
               <Route path="/" element={<Dashboard onNav={onNav} />} />
               <Route path="/chat" element={<ChatUI />} />
-              <Route path="/stocks" element={<StocksAnalysis />} />
-              <Route path="/chart" element={<ChartIntelligence onNav={onNav} />} />
+              <Route path="/company" element={<CompanyIndex />} />
+              <Route path="/company/:symbol" element={<Company />} />
+              <Route path="/stocks" element={<Navigate to="/company" replace />} />
+              <Route path="/chart" element={<Navigate to="/company" replace />} />
               <Route path="/portfolio" element={<Portfolio />} />
               <Route path="/news" element={<NewsRAG />} />
               <Route path="/earnings" element={<EarningsPredictor />} />

@@ -12,7 +12,7 @@ import { Wordmark } from "./Wordmark";
 /** The research loop, in the order people actually use the tools. */
 const STEPS = [
   { tool: "Opportunity Radar", path: "/radar", title: "See what companies filed", body: "Results, buybacks, dividends and board meetings, straight from NSE's feeds and linked to the exchange's document." },
-  { tool: "Stocks and Charts", path: "/stocks", title: "Read the company", body: "Fundamentals and analyst targets next to RSI, MACD, moving averages and volume." },
+  { tool: "Companies", path: "/company", title: "Read the company", body: "Chart, indicators, fundamentals, headlines and filings for one company, on one page." },
   { tool: "Market Brain", path: "/chat", title: "Ask a question", body: "Plain-language answers that list the sources they used, and say so when there are none." },
   { tool: "Strategy Backtester", path: "/backtest", title: "Test the idea", body: "Run a trading rule over past prices with fees and slippage included, limitations shown." },
   { tool: "Track record", path: "/track-record", title: "Keep score", body: "Every signal the app has shown is logged, with what the stock did next against the Nifty 50." },

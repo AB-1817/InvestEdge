@@ -5,6 +5,7 @@ import s from "./OpportunityRadar.module.css";
 import { QueryBoundary } from "./ui/QueryBoundary";
 import { Provenance, VisuallyHidden } from "./ui/States";
 import Disclaimer from "./Disclaimer";
+import SymbolLink from "./ui/SymbolLink";
 
 type DocType = NonNullable<Filing["document_type"]>;
 // NSE posts some disclosures only as XBRL data files; a browser shows those as raw XML.
@@ -28,7 +29,7 @@ function FilingCard({ f }: { f: Filing }) {
       <div className={s.top}>
         <span>
           <span className={s.company}>{f.company}</span>
-          {f.symbol && <span className={s.sym}>{f.symbol}</span>}
+          {f.symbol && <SymbolLink symbol={f.symbol} className={s.sym} />}
         </span>
         <time className={s.when} dateTime={f.published_at}>{when ?? f.published_at}</time>
       </div>

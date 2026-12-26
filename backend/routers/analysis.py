@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from common import _ohlcv, flatten_cols, nse, sf, unavailable
 from data import get_market_data
+from data.instruments import master
 from indicators import _atr, _bbands, _ema, _macd, _rsi
 from ledger_service import record_investedge_signal
 from symbols import Symbol, validate_symbol
@@ -29,7 +30,7 @@ async def detect_patterns(req: PatternReq):
     try:
         # Indicators need more history than the chart shows (EMA 200, 52-week range), so fetch two years
         # and slice the requested period for the chart and the period-specific figures.
-        df = _ohlcv(ticker, "2y")
+        df = await asyncio.to_thread(_ohlcv, ticker, "2y")
         data_src, data_as_of = df.attrs["source"], df.attrs["as_of"]
         view_rows = {"3mo": 63, "6mo": 126, "1y": 252}[req.period]
         close = df["close"]
@@ -191,10 +192,11 @@ async def detect_patterns(req: PatternReq):
             {
                 "time": day,
                 "open": num(row["open"]), "high": num(row["high"]), "low": num(row["low"]), "close": num(row["close"]),
-                "ema20": num(row["ema20"]), "ema50": num(row["ema50"]),
+                "ema20": num(row["ema20"]), "ema50": num(row["ema50"]), "ema200": num(row["ema200"]) if i >= 199 else None,
                 "volume": int(row["volume"]) if not np.isnan(row["volume"]) else 0,
             }
-            for day, (_, row) in zip(pd.DatetimeIndex(view.index).strftime("%Y-%m-%d"), view.iterrows(), strict=True)
+            for i, day, (_, row) in zip(range(len(df) - len(view), len(df)), pd.DatetimeIndex(view.index).strftime("%Y-%m-%d"),
+                                        view.iterrows(), strict=True)
         ]
         prev_close = float(close.iloc[n - 1]) if n > 0 else None
         year = df.tail(252)
@@ -205,6 +207,7 @@ async def detect_patterns(req: PatternReq):
         return {
             "symbol": ticker,
             "display": req.symbol.upper().replace(".NS", "").replace(".BO", ""),
+            "name": master.name_of(ticker),
             "period": req.period,
             "bias": bias,
             "bias_counts": {"bullish": bull_count, "bearish": bear_count},
@@ -251,7 +254,7 @@ class OppReq(BaseModel):
 async def fundamental_analysis(req: OppReq):
     ticker = nse(req.symbol)
     try:
-        fres = get_market_data().fundamentals(ticker)
+        fres = await asyncio.to_thread(get_market_data().fundamentals, ticker)
         info = fres.info
 
         cur_p        = sf(info.get("currentPrice") or info.get("regularMarketPrice"))

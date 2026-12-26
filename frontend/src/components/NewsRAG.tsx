@@ -7,6 +7,7 @@ import Disclaimer from "./Disclaimer";
 import LLMMetricsPanel from "./LLMMetricsPanel";
 import { QueryBoundary } from "./ui/QueryBoundary";
 import { EmptyState, ErrorState, Provenance, UnavailableState } from "./ui/States";
+import SymbolLink from "./ui/SymbolLink";
 
 const QUICK_PROMPTS = ["HDFC Bank Q3 risks", "IT sector outlook", "Nifty 50 technicals"];
 const card = { background: "var(--bg-elevated)", borderRadius: 12, padding: 24, border: "1px solid var(--border)" } as const;
@@ -72,7 +73,7 @@ export default function NewsRAG() {
         {syn.data && <SynthesisCard s={syn.data} />}
 
         <section aria-labelledby="feed">
-          <h2 id="feed" style={{ fontSize: 20, fontWeight: 600, marginBottom: 20 }}>Headlines{focus ? ` — ${focus}` : ""}</h2>
+          <h2 id="feed" style={{ fontSize: 20, fontWeight: 600, marginBottom: 20 }}>Headlines{focus && <> naming <SymbolLink symbol={focus} /></>}</h2>
           <QueryBoundary query={feed} what="headlines" isEmpty={(d) => d.articles.length === 0} empty={{ title: "No headlines found", hint: "Try a different query." }}>
             {(d) => (
               <>

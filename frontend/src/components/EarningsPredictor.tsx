@@ -4,6 +4,7 @@ import { useEarningsSetup, type EarningsSetup } from "../queries";
 import Disclaimer from "./Disclaimer";
 import { QueryBoundary } from "./ui/QueryBoundary";
 import { EmptyState, Provenance } from "./ui/States";
+import SymbolLink from "./ui/SymbolLink";
 import SymbolSearch from "./ui/SymbolSearch";
 
 const POPULAR = ["RELIANCE", "HDFCBANK", "INFY", "TCS", "SBIN", "BAJFINANCE", "ICICIBANK", "WIPRO", "LT", "AXISBANK", "MARUTI"] as const;
@@ -22,7 +23,7 @@ function Result({ d }: { d: EarningsSetup }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <section style={card} aria-labelledby="score">
-          <h2 id="score" style={{ fontSize: 20, marginBottom: 4 }}>{d.symbol}</h2>
+          <h2 id="score" style={{ fontSize: 20, marginBottom: 4 }}><SymbolLink symbol={d.symbol} /></h2>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 16 }}>Setup score (uncalibrated heuristic, not a probability)</p>
           <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={d.setup_score} aria-label="Setup score" style={{ height: 12, background: "var(--border)", borderRadius: 6, overflow: "hidden" }}>
             <div style={{ width: `${d.setup_score}%`, height: "100%", background: "var(--primary)" }} />

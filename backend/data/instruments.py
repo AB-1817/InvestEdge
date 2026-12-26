@@ -72,6 +72,35 @@ class InstrumentMaster:
             seen[n] = sym
         return {n: s for n, s in seen.items() if n not in dupes}
 
+    def name_of(self, symbol: str) -> Optional[str]:
+        rec = self._by_symbol.get(symbol.upper().replace(".NS", "").replace(".BO", ""))
+        return (rec.get("name") or None) if rec else None
+
+    def search(self, query: str, limit: int = 8) -> list[dict[str, Any]]:
+        """Symbols and company names matching `query`, best first: exact symbol, symbol prefix, a name that starts
+        with it, a word in the name that starts with it, then anywhere in either."""
+        q = " ".join(query.upper().split())
+        if not q:
+            return []
+        hits: list[tuple[int, int, str, str]] = []
+        for sym, rec in self._by_symbol.items():
+            name = " ".join(str(rec.get("name") or "").upper().split())
+            if sym == q:
+                rank = 0
+            elif sym.startswith(q):
+                rank = 1
+            elif name.startswith(q):
+                rank = 2
+            elif f" {q}" in name:
+                rank = 3
+            elif len(q) > 2 and (q in sym or q in name):
+                rank = 4
+            else:
+                continue
+            hits.append((rank, len(sym), sym, str(rec.get("name") or "")))
+        hits.sort()
+        return [{"symbol": sym, "name": name or None} for _, _, sym, name in hits[:limit]]
+
     def upstox_key(self, symbol: str) -> Optional[str]:
         s = symbol.upper()
         if s in UPSTOX_INDEX_KEYS:

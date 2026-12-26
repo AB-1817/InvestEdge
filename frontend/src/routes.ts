@@ -1,4 +1,4 @@
-export type NavId = "home" | "chat" | "stocks" | "chart" | "news" | "backtest" | "trackrecord" | "portfolio" | "regime" | "earnings" | "radar";
+export type NavId = "home" | "chat" | "company" | "news" | "backtest" | "trackrecord" | "portfolio" | "regime" | "earnings" | "radar";
 
 export interface NavItem {
   id: NavId;
@@ -22,8 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "home", path: "/", label: "Dashboard", group: "home", blurb: "Indices, today's summary and the latest filings." },
   { id: "chat", path: "/chat", label: "Market Brain", group: "research", blurb: "Ask a question; answers cite the sources they used." },
   { id: "radar", path: "/radar", label: "Opportunity Radar", group: "research", blurb: "What listed companies just told the exchange." },
-  { id: "stocks", path: "/stocks", label: "Stocks", group: "research", blurb: "One company's indicators and fundamentals, with AI commentary." },
-  { id: "chart", path: "/chart", label: "Charts", group: "research", blurb: "RSI, MACD, moving-average and volume signals for an NSE stock." },
+  { id: "company", path: "/company", label: "Companies", group: "research", blurb: "Price, indicators, fundamentals, headlines and filings for one company." },
   { id: "news", path: "/news", label: "News", group: "research", blurb: "Recent headlines and questions answered from them." },
   { id: "backtest", path: "/backtest", label: "Strategy Backtester", group: "test", blurb: "Run a trading rule over past prices, costs included." },
   { id: "trackrecord", path: "/track-record", label: "Track record", group: "test", blurb: "Every signal this app has shown, and what happened next." },

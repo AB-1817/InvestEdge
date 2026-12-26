@@ -6,6 +6,7 @@ import { NAV_GROUPS, NAV_ITEMS } from "../routes";
 import s from "./Dashboard.module.css";
 import Disclaimer from "./Disclaimer";
 import { EmptyState, ErrorState, Loading, Provenance, UnavailableState } from "./ui/States";
+import SymbolLink from "./ui/SymbolLink";
 import Tick from "./ui/Tick";
 
 const DEFAULT_FILINGS = { symbol: "", category: "", q: "", includeFunds: false };
@@ -81,7 +82,7 @@ function LatestFilings() {
             <div className={s.rowMain}>
               <div className={s.rowTitle}>
                 {f.company}
-                {f.symbol && <span className={s.ticker}>{f.symbol}</span>}
+                {f.symbol && <SymbolLink symbol={f.symbol} className={s.ticker} />}
               </div>
               <div className={s.rowSub}>{f.headline}</div>
             </div>

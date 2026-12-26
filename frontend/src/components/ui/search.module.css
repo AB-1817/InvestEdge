@@ -1,0 +1,31 @@
+.wrap { margin-bottom: 20px; }
+.form { display: flex; gap: 10px; flex-wrap: wrap; }
+.field { position: relative; flex: 1 1 260px; }
+.list {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; margin: 0; padding: 6px; list-style: none;
+  max-height: 340px; overflow-y: auto; background: var(--bg-elevated); border: 1px solid var(--hairline); border-radius: var(--r-lg);
+  box-shadow: 0 16px 40px rgba(10, 11, 13, 0.12);
+}
+.option { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 10px 12px; border-radius: var(--r-sm); font-size: 14px; cursor: pointer; }
+.option b { font-weight: 600; overflow-wrap: anywhere; }
+.option span { color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option[aria-selected="true"] { background: var(--surface-strong); }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pick { min-height: 36px; padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: transparent; color: var(--body); font: inherit; font-size: 13px; cursor: pointer; transition: background-color 0.16s ease, color 0.16s ease; }
+.pick:hover { background: var(--surface-soft); color: var(--ink); }
+
+/* Jump-to palette */
+.palette { width: min(600px, calc(100vw - 32px)); max-height: min(560px, 80dvh); margin: 12dvh auto auto; padding: 0; border: 1px solid var(--hairline); border-radius: var(--r-xl); background: var(--bg-elevated); color: var(--ink); box-shadow: 0 32px 80px rgba(10, 11, 13, 0.28); overflow: hidden; }
+.palette[open] { display: flex; flex-direction: column; animation: arrive 0.2s var(--ease-out); }
+.palette::backdrop { background: rgba(10, 11, 13, 0.42); }
+@keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
+.paletteInput { width: 100%; padding: 20px 22px; border: 0; border-bottom: 1px solid var(--hairline); background: transparent; color: var(--ink); font: inherit; font-size: 18px; outline: none; }
+.paletteList { margin: 0; padding: 8px; list-style: none; overflow-y: auto; }
+.groupName { padding: 12px 12px 6px; font-size: 13px; color: var(--muted); }
+.hint { padding: 10px 20px; border-top: 1px solid var(--hairline-soft); font-size: 12px; color: var(--muted); }
+.none { padding: 20px 14px; font-size: 14px; color: var(--body); }
+@media (max-width: 600px) {
+  .option { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .palette { margin-top: 16px; }
+  .hint { display: none; }
+}

@@ -215,6 +215,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 }
 .page-lead { font-size: 16px; color: var(--body); max-width: 62ch; line-height: 1.55; }
 
+/* A stock symbol that opens its company page. */
+.symbol-link { color: inherit; text-decoration: underline; text-decoration-color: var(--hairline); text-underline-offset: 3px; transition: color 0.16s ease, text-decoration-color 0.16s ease; }
+.symbol-link:hover { color: var(--primary); text-decoration-color: currentColor; }
+
 /* ── Building blocks ──────────────────────────────── */
 .card {
   background: var(--bg-card);
