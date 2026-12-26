@@ -1,5 +1,4 @@
 """Helpers shared by the routers: symbol/DF helpers, response cache, LLM text helper, news fetch."""
-import asyncio
 import logging
 import time
 from datetime import datetime, timezone
@@ -137,13 +136,3 @@ def _fetch_single_news(sym: str, max_per: int = 6) -> List[dict]:
     except Exception as exc:
         logger.warning("yfinance news fetch failed: %s", exc)
     return articles
-
-async def _fetch_news_titles(symbols: List[str], max_per: int = 4) -> List[dict]:
-    sem = asyncio.Semaphore(5)
-    async def _fetch_sym(sym: str):
-        async with sem:
-            return await asyncio.to_thread(_fetch_single_news, sym, max_per)
-    results = await asyncio.gather(*[_fetch_sym(sym) for sym in symbols])
-    all_articles = [a for sub in results for a in sub]
-    return all_articles[:12]
-

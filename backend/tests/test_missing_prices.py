@@ -75,7 +75,7 @@ async def test_doctor_never_values_an_unpriced_holding_at_zero(blank_prices, mon
         return []
 
     monkeypatch.setattr(common, "_groq_chat", no_llm)
-    monkeypatch.setattr(common, "_fetch_news_titles", no_news)
+    monkeypatch.setattr("orchestrator._headlines_for", no_news)
     out = await get_contextual_advice([Holding(symbol="INFY", qty=10, avg_cost=100), Holding(symbol="TCS", qty=5, avg_cost=1000)])
     assert out["unpriced"] == ["TCS"]
     assert not any("drawdown" in i.lower() for i in out["issues"])          # a missing price is not a 100% loss

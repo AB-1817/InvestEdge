@@ -183,7 +183,7 @@ async def _tool_risk_assessment(holdings: List[Dict[str, Any]]) -> Dict[str, Any
         "health_score": res.get("score"),
         "grade": res.get("grade"),
         "issues": res.get("issues", []),
-        "suggestions": res.get("suggestions", []),
+        "observations": res.get("observations", []),
         "risk_flags": res.get("risk_flags", []),
         "sector_allocation": res.get("sector_allocation", {}),
     }
@@ -207,7 +207,7 @@ TOOL_CHART_PATTERNS = AgentTool(
 
 TOOL_FUNDAMENTAL_ANALYSIS = AgentTool(
     name="fundamental_analysis",
-    description="Fetches company fundamentals, valuation multiples (trailing/forward P/E), return on equity (ROE), revenue growth, debt-to-equity, and Wall Street consensus price targets.",
+    description="Fetches company fundamentals, valuation multiples (trailing/forward P/E), return on equity (ROE), revenue growth, debt-to-equity, and analyst consensus price targets.",
     func=_tool_fundamental_analysis,
     parameters={
         "properties": {
@@ -243,7 +243,7 @@ TOOL_NEWS_RAG = AgentTool(
 
 TOOL_ANALYZE_PORTFOLIO = AgentTool(
     name="analyze_portfolio",
-    description="Computes portfolio aggregate P&L, weighted position sizing, current valuations, and suggested stop-loss prices across multiple holdings.",
+    description="Computes portfolio aggregate P&L, weighted position sizing, and current valuations across multiple holdings.",
     func=_tool_analyze_portfolio,
     parameters={
         "properties": {

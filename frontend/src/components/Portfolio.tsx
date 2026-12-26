@@ -441,11 +441,12 @@ export default function Portfolio() {
               );
               const pos = (h.pnl ?? 0) >= 0;
               const sigMap = {
-                accumulate: { bg: "var(--up-soft)", text: "var(--up)", label: "Oversold reading" },
-                hold:       { bg: "var(--primary-soft)", text: "var(--primary)", label: "No strong reading" },
-                review:     { bg: "var(--down-soft)",  text: "var(--down)", label: "Weak / overbought" },
+                oversold:    { bg: "var(--up-soft)", text: "var(--up)", label: "Oversold reading" },
+                neutral:     { bg: "var(--primary-soft)", text: "var(--primary)", label: "No strong reading" },
+                overbought:  { bg: "var(--down-soft)", text: "var(--down)", label: "Overbought reading" },
+                below_trend: { bg: "var(--down-soft)", text: "var(--down)", label: "Below 50-day average" },
               };
-              const sig = sigMap[(h.signal ?? "hold") as keyof typeof sigMap] ?? sigMap.hold;
+              const sig = sigMap[h.signal ?? "neutral"];
               return (
                 <div key={i} style={{ borderBottom: i < data.holdings.length - 1 ? `1px solid ${c("--border")}` : "none" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1.5fr 1.5fr 1.5fr 1fr", padding: "14px 24px", alignItems: "center" }}>
@@ -526,7 +527,7 @@ export default function Portfolio() {
                   </div>
                 </div>
                 <div>
-                  <Markdown tone="band" text={doctor.synthesized_advice || doctor.ai_advice || "AI commentary unavailable."} />
+                  <Markdown tone="band" text={doctor.commentary || "AI commentary unavailable."} />
                 </div>
               </div>
 
@@ -634,14 +635,14 @@ export default function Portfolio() {
               )}
 
               {/* Action Items */}
-              {doctor.suggestions?.length > 0 && (
+              {doctor.observations?.length > 0 && (
                 <div style={{ background: c("--bg-elevated"), borderRadius: 14, border: `1px solid ${c("--border")}`, padding: 20 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: c("--text-primary"), marginBottom: 12, display: "flex", alignItems: "center", gap: 7 }}>
                     <Icon d={ICONS.check} size={15} stroke="#1652f0" />
-                    Items flagged for review
+                    What the numbers show
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                    {doctor.suggestions.map((s, i) => (
+                    {doctor.observations.map((s, i) => (
                       <div key={i} style={{ padding: "10px 14px", background: "var(--primary-soft)", borderRadius: 8, borderLeft: "3px solid var(--primary)", fontSize: 12, color: c("--text-primary"), lineHeight: 1.5 }}>
                         {s}
                       </div>

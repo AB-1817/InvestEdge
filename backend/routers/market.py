@@ -46,28 +46,28 @@ async def market_regime() -> dict[str, Any]:
 
         if nifty_p > ema20 > ema50 and rsi > 55 and ret_20d > 1.5:
             regime = "Bull Run"
-            desc = "Market is in a strong uptrend. Price above all key EMAs with positive momentum. Trend-following and momentum strategies favored."
+            desc = "The Nifty 50 is above its 20- and 50-day averages, with RSI above 55 and a 20-session gain of more than 1.5%."
             color = "#16a34a"
         elif nifty_p < ema20 < ema50 and rsi < 45 and ret_20d < -1.5:
             regime = "Bear Phase"
-            desc = "Market is in a corrective downtrend. Defensive positioning recommended. High cash allocation, hedging with puts or defensive sectors."
+            desc = "The Nifty 50 is below its 20- and 50-day averages, with RSI below 45 and a 20-session fall of more than 1.5%."
             color = "#dc2626"
         elif atr_pct > 1.2 or (abs(ret_20d) > 3.5 and abs(ret_60d) < 2):
             regime = "High Volatility"
-            desc = "Wide intraday swings and regime transition in progress. Reduce position sizes, widen stop losses, or trade straddles/options."
+            desc = "Daily ranges are wide for the index, or the last 20 sessions moved sharply while the last 60 went nowhere."
             color = "#7c3aed"
         else:
             regime = "Sideways Chop"
-            desc = "Market is range-bound with no clear directional bias. Mean-reversion strategies work best. Buy near support, sell near resistance."
+            desc = "The Nifty 50 meets none of the trend or volatility rules, so no clear direction is showing."
             color = "#d97706"
 
         prompt = (
             f"The Indian stock market (Nifty 50) is currently classified as '{regime}'.\n"
             f"Nifty 50: {nifty_p:.1f}, EMA 20: {ema20:.1f}, EMA 50: {ema50:.1f}, RSI: {rsi:.1f}, ATR%: {atr_pct:.2f}%, 20d return: {ret_20d:.1f}%.\n"
-            f"Write a 2-3 sentence actionable tactical insight for an Indian retail equity investor. "
-            f"Mention specific asset allocation, sectors to prefer or avoid, and risk management rule."
+            f"In 2-3 sentences, explain in plain language which of these readings led to that label and what they measure. "
+            f"Do not recommend trades, sectors, allocations or strategies, and do not predict what happens next."
         )
-        ai_insight: str | None = await common._groq_chat(prompt, system="You are a senior macro market strategist at an Indian institutional fund.")
+        ai_insight: str | None = await common._groq_chat(prompt, system="You explain market indicators neutrally for research and education. Never give investment advice.")
         if not ai_insight:
             ai_insight = None
 

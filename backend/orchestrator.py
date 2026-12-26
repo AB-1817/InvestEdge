@@ -67,6 +67,23 @@ def flatten_cols(df):
     })
 
 
+async def _headlines_for(symbols: list[str], per_symbol: int) -> list[dict[str, Any]]:
+    """Recent headlines naming each symbol, tagged with it. The same feed the News and Portfolio screens use."""
+    from routers.news import fetch_news_feed
+
+    sem = asyncio.Semaphore(5)
+
+    async def one(sym: str) -> list[dict[str, Any]]:
+        async with sem:
+            try:
+                return [{**a, "symbol": sym} for a in await fetch_news_feed("", sym, per_symbol)]
+            except Exception as exc:
+                logging.getLogger("investedge").warning("headlines unavailable for %s: %s", sym, exc)
+                return []
+
+    return [a for sub in await asyncio.gather(*[one(s) for s in symbols]) for a in sub]
+
+
 def _fetch_single_holding_diag(h) -> Optional[dict]:
     sym = h.symbol if hasattr(h, "symbol") else h.get("symbol")
     qty = h.qty if hasattr(h, "qty") else h.get("qty", 0)
@@ -80,8 +97,8 @@ def _fetch_single_holding_diag(h) -> Optional[dict]:
             info = svc.fundamentals(ticker).info
         except HTTPException:
             info = {}  # sector/beta/PE stay None: no licensed fundamentals source
-        df = svc.history(ticker, "3mo").frame
-        close = df["close"]
+        hist = svc.history(ticker, "3mo")
+        close = hist.frame["close"]
         rsi_v = sf(_rsi(close, 14).iloc[-1])
         cur_p = sf(close.iloc[-1])
         if not cur_p:
@@ -106,6 +123,8 @@ def _fetch_single_holding_diag(h) -> Optional[dict]:
             "rsi": rsi_v,
             "beta": sf(info.get("beta")),
             "pe": sf(info.get("trailingPE")),
+            "source": hist.source,
+            "as_of": hist.as_of,
         }
     except Exception:
         return None
@@ -121,7 +140,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     3. News RAG Agent (company-specific headlines)
     4. Synthesizes cross-referenced advice attributed to each agent.
     """
-    from common import _fetch_news_titles, _groq_chat
+    from common import _groq_chat
     from routers.market import market_regime
 
     # 1. Fetch Market Regime concurrently with news & holding fundamentals
@@ -129,7 +148,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
 
     symbols = [h.symbol if hasattr(h, "symbol") else h.get("symbol") for h in portfolio_holdings]
     symbols = [s.upper().strip() for s in symbols if s]
-    news_task = asyncio.create_task(_fetch_news_titles([nse(s) for s in symbols], 5))
+    news_task = asyncio.create_task(_headlines_for(symbols, 3))
 
     # 2. Portfolio calculations & Health diagnostics concurrently with Semaphore(5)
     sem = asyncio.Semaphore(5)
@@ -158,7 +177,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     # Health Scoring & Risk flags
     score = 100
     issues = []
-    suggestions = []
+    observations = []  # facts about the portfolio; never an instruction to trade
     risk_flags = []
 
     max_weight = max((r["weight"] for r in results), default=0)
@@ -166,7 +185,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     if max_weight > 40:
         score -= 20
         issues.append(f"High concentration: {top_holding} is {max_weight:.0f}% of portfolio")
-        suggestions.append(f"Reduce {top_holding} to below 25% for balanced diversification")
+        observations.append(f"A 10% move in {top_holding} alone would move the portfolio by about {max_weight / 10:.1f}%")
         risk_flags.append({
             "flag": "Single-Stock Concentration",
             "agent": "Risk Agent",
@@ -191,7 +210,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
         if top_sector_pct > 50:
             score -= 15
             issues.append(f"Sector overweight: {top_sector} is {top_sector_pct:.0f}% of portfolio")
-            suggestions.append(f"Trim {top_sector} and reallocate into non-correlated defensive sectors")
+            observations.append(f"{top_sector_pct:.0f}% of the value depends on one sector, {top_sector}")
             risk_flags.append({
                 "flag": "Sector Overweight",
                 "agent": "Risk Agent",
@@ -203,7 +222,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     if overbought:
         score -= 5 * len(overbought)
         issues.append(f"Overbought signals: {', '.join(overbought)} (RSI > 70)")
-        suggestions.append(f"Consider booking partial profits in {', '.join(overbought)}")
+        observations.append(f"RSI(14) is above 70 for {', '.join(overbought)}, meaning recent gains have outpaced recent falls")
         risk_flags.append({
             "flag": "Overbought Holdings",
             "agent": "Chart Pattern Agent",
@@ -215,7 +234,7 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
     if big_losers:
         score -= 10
         issues.append(f"Significant drawdown: {', '.join(big_losers)} down >15%")
-        suggestions.append(f"Review stop-loss levels and thesis for {', '.join(big_losers)}")
+        observations.append(f"The latest price is more than 15% below your average cost for {', '.join(big_losers)}")
         risk_flags.append({
             "flag": "Deep Drawdown",
             "agent": "Portfolio Doctor",
@@ -288,15 +307,16 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
         f"3. NEWS RAG AGENT (Recent Headlines for Holdings):\n"
         f"{news_summary}\n\n"
         f"TASK:\n"
-        f"Synthesize these inputs into a cross-referenced financial intelligence report.\n"
-        f"Address how the current market regime affects the portfolio's top sector concentration and company news.\n"
-        f"Provide 3 concise, highly actionable recommendations specific to Indian retail investors.\n"
-        f"Format clearly with direct data citations."
+        f"Describe what these inputs show, in at most 180 words.\n"
+        f"Cover concentration, sector mix, profit and loss, and any headline that names a holding.\n"
+        f"Then list up to 3 questions the holder may want to research. Do not tell them to buy, sell, hold, trim, "
+        f"add, hedge or rebalance, and do not predict prices.\n"
+        f"Use only the numbers and headlines above. If something is missing, say so."
     )
 
     ai_advice = await _groq_chat(
         groq_prompt,
-        system="You are the Lead Investment Strategist coordinating multi-agent portfolio intelligence on Indian markets."
+        system="You describe portfolio data on Indian stocks neutrally for research and education. Never give investment advice."
     )
 
     if not ai_advice:
@@ -346,14 +366,15 @@ async def get_contextual_advice(portfolio_holdings: list) -> Dict[str, Any]:
         },
         "issues": issues,
         "unpriced": unpriced,
-        "suggestions": suggestions,
+        "observations": observations,
         "regime": regime_data,
         "allocation_summary": f"{top_sector}: {top_sector_pct}% | Top Stock: {top_holding} ({max_weight:.0f}%)" if top_sector else "Balanced",
         "relevant_news": relevant_news[:8],
         "risk_flags": risk_flags,
         "agent_insights": agent_insights,
-        "synthesized_advice": ai_advice,
-        "ai_advice": ai_advice,  # backwards compatibility
+        "commentary": ai_advice,
+        "source": ", ".join(sorted({r["source"] for r in results if r.get("source")})) or "market data unavailable",
+        "as_of": max((r["as_of"] for r in results if r.get("as_of")), default=datetime.now(timezone.utc).isoformat()),
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -371,7 +392,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     Computes deterministic consensus & confidence in Python,
     then uses Groq purely to explain and narrate the cross-referenced rationale.
     """
-    from common import _fetch_news_titles, _groq_chat
+    from common import _groq_chat
     from routers.analysis import OppReq, PatternReq, detect_patterns, fundamental_analysis
     from routers.market import market_regime
 
@@ -382,7 +403,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     patterns_task = asyncio.create_task(detect_patterns(PatternReq(symbol=clean_sym, period="6mo")))
     opp_task = asyncio.create_task(fundamental_analysis(OppReq(symbol=clean_sym)))
     regime_task = asyncio.create_task(market_regime())
-    news_task = asyncio.create_task(_fetch_news_titles([ticker], 8))
+    news_task = asyncio.create_task(_headlines_for([clean_sym], 8))
 
     chart_res, opp_res, regime_res, news_res = await asyncio.gather(
         patterns_task, opp_task, regime_task, news_task, return_exceptions=True
@@ -580,15 +601,15 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
     # Deterministic Risk Factors
     risk_factors = []
     if rsi_val and rsi_val > 70:
-        risk_factors.append(f"Chart Agent flags overbought RSI ({rsi_val:.1f}), signaling short-term pullback risk.")
+        risk_factors.append(f"Chart Agent flags overbought RSI ({rsi_val:.1f}), above the 70 threshold.")
     elif rsi_val and rsi_val < 30:
         risk_factors.append(f"Chart Agent notes deeply oversold RSI ({rsi_val:.1f}).")
     if pe_val and pe_val > 50:
-        risk_factors.append(f"Fundamental Agent warns of rich valuation at {pe_val:.1f}x trailing P/E.")
+        risk_factors.append(f"Trailing P/E is {pe_val:.1f}x, above the 50x threshold used here.")
     if bear_count > bull_count:
-        risk_factors.append(f"News Agent reports {bear_count} negative headlines creating near-term sentiment friction.")
+        risk_factors.append(f"News Agent reports {bear_count} headlines with negative wording, more than with positive wording.")
     if regime_name in ["Bear Phase", "High Volatility"]:
-        risk_factors.append(f"Market Regime is '{regime_name}', which historically carries elevated volatility.")
+        risk_factors.append(f"Market Regime is '{regime_name}', a label based on the Nifty 50's trend, RSI and daily range.")
     if not risk_factors:
         risk_factors.append("No immediate high-severity risk factors flagged across active agents.")
 
@@ -631,6 +652,7 @@ async def get_stock_explanation(symbol: str) -> Dict[str, Any]:
         "vector_rag_active": use_vector_rag,
         "agent_contributions": agent_contributions,
         "risk_factors": risk_factors,
-        "source": "Yahoo Finance data + rule-based indicators" + (" + LLM commentary" if ai_synthesis else ""),
+        "source": " + ".join([*(sorted({r["source"] for r in (chart_res, opp_res) if isinstance(r, dict) and r.get("source")})
+                                or ["no market data"]), "rule-based indicators", *(["LLM commentary"] if ai_synthesis else [])]),
         "as_of": datetime.now(timezone.utc).isoformat(),
     }

@@ -82,7 +82,7 @@ function SignalList({ title, items, kind }: { title: string; items: Opportunity[
       <h3 className={s.sigHead}>{title} <span style={{ marginLeft: "auto" }}>{items.length}</span></h3>
       <ul className={s.sigList}>
         {items.map((g) => (
-          <li key={`${g.type}-${g.detail}`} className={`${s.sig} ${kind === "pos" ? s.pos : s.cau}`}><b>{g.type}</b>{g.detail}</li>
+          <li key={`${g.category}-${g.headline}`} className={`${s.sig} ${kind === "pos" ? s.pos : s.cau}`}><b>{g.headline}</b>{g.detail}</li>
         ))}
       </ul>
     </section>

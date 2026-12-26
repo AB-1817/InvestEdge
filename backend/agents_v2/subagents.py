@@ -167,7 +167,7 @@ class FundamentalsAgent(BaseSubAgent):
             role="Equity Research Fundamental Analyst",
             system_prompt=(
                 "You are the InvestEdge Fundamental Agent. Your role is evaluating corporate balance sheets, "
-                "P/E multiples, capital efficiency (ROE), top-line growth, debt leverage, and Wall Street "
+                "P/E multiples, capital efficiency (ROE), top-line growth, debt leverage, and analyst "
                 "consensus price targets. Call 'fundamental_analysis' to gather corporate metrics."
             ),
             allowed_tools=["fundamental_analysis"]

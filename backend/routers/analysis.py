@@ -69,14 +69,14 @@ async def detect_patterns(req: PatternReq):
                     "type": "EMA Bullish Alignment",
                     "bias": "bullish",
                     "strength": "strong",
-                    "desc": f"Price > EMA20 ({ema20:.1f}) > EMA50 ({ema50:.1f}) > EMA200 ({ema200:.1f}) - powerful uptrend."
+                    "desc": f"Price > EMA20 ({ema20:.1f}) > EMA50 ({ema50:.1f}) > EMA200 ({ema200:.1f})."
                 })
             elif price_now < ema20 < ema50:
                 signals.append({
                     "type": "EMA Bearish Alignment",
                     "bias": "bearish",
                     "strength": "strong",
-                    "desc": f"Price < EMA20 ({ema20:.1f}) < EMA50 ({ema50:.1f}) - downtrend active."
+                    "desc": f"Price < EMA20 ({ema20:.1f}) < EMA50 ({ema50:.1f})."
                 })
 
         if rsi is not None:
@@ -85,21 +85,21 @@ async def detect_patterns(req: PatternReq):
                     "type": "RSI Oversold",
                     "bias": "bullish",
                     "strength": "strong" if rsi < 25 else "medium",
-                    "desc": f"RSI at {rsi:.1f} (below 30 threshold) - mean reversion bounce likely."
+                    "desc": f"RSI at {rsi:.1f}, below the 30 threshold."
                 })
             elif rsi > 70:
                 signals.append({
                     "type": "RSI Overbought",
                     "bias": "bearish",
                     "strength": "strong" if rsi > 75 else "medium",
-                    "desc": f"RSI at {rsi:.1f} (above 70 threshold) - pullback risk elevated."
+                    "desc": f"RSI at {rsi:.1f}, above the 70 threshold."
                 })
             elif 45 <= rsi <= 55:
                 signals.append({
                     "type": "RSI Neutral",
                     "bias": "neutral",
                     "strength": "weak",
-                    "desc": f"RSI at {rsi:.1f} in equilibrium zone."
+                    "desc": f"RSI at {rsi:.1f}, between 45 and 55."
                 })
 
         if macd_h is not None and macd_hp is not None:
@@ -108,14 +108,14 @@ async def detect_patterns(req: PatternReq):
                     "type": "MACD Bullish Crossover",
                     "bias": "bullish",
                     "strength": "strong",
-                    "desc": "MACD line crossed above signal line - momentum shifting upward."
+                    "desc": "The MACD line crossed above its signal line in the latest session."
                 })
             elif macd_hp > 0 and macd_h < 0:
                 signals.append({
                     "type": "MACD Bearish Crossover",
                     "bias": "bearish",
                     "strength": "strong",
-                    "desc": "MACD line crossed below signal line - downward momentum building."
+                    "desc": "The MACD line crossed below its signal line in the latest session."
                 })
 
         if bb_low and price_now <= bb_low * 1.01:
@@ -123,14 +123,14 @@ async def detect_patterns(req: PatternReq):
                 "type": "Bollinger Lower Band Touch",
                 "bias": "bullish",
                 "strength": "medium",
-                "desc": f"Price at lower Bollinger Band ({bb_low:.1f}) - potential support zone."
+                "desc": f"Price is at or within 1% of the lower Bollinger Band ({bb_low:.1f})."
             })
         elif bb_up and price_now >= bb_up * 0.99:
             signals.append({
                 "type": "Bollinger Upper Band Touch",
                 "bias": "bearish",
                 "strength": "medium",
-                "desc": f"Price at upper Bollinger Band ({bb_up:.1f}) - testing resistance."
+                "desc": f"Price is at or within 1% of the upper Bollinger Band ({bb_up:.1f})."
             })
 
         if avg_vol and avg_vol > 0 and cur_vol > 2 * avg_vol:
@@ -239,6 +239,11 @@ async def detect_patterns(req: PatternReq):
 
 # ─── 2. Fundamental Opportunity Scanner (Module 3) ───────────────────────────
 
+def _pct(fraction: object) -> float | None:
+    """A fraction as a percentage. Missing stays missing; a real zero stays zero."""
+    return None if fraction is None else sf(float(str(fraction)) * 100)
+
+
 class OppReq(BaseModel):
     symbol: Symbol
 
@@ -268,12 +273,13 @@ async def fundamental_analysis(req: OppReq):
 
         pe   = sf(info.get("trailingPE"))
         fpe  = sf(info.get("forwardPE"))
-        roe  = sf((info.get("returnOnEquity") or 0) * 100)
-        rev_g = sf((info.get("revenueGrowth") or 0) * 100)
+        roe  = _pct(info.get("returnOnEquity"))
+        rev_g = _pct(info.get("revenueGrowth"))
         de   = sf(info.get("debtToEquity"))
-        div_y = sf((info.get("dividendYield") or 0) * 100)
+        # Not dividendYield: Yahoo has sent that both as a fraction and as a percentage.
+        div_y = _pct(info.get("trailingAnnualDividendYield"))
         mcap = info.get("marketCap")
-        mcap_cr = f"₹{mcap / 1e7:,.0f} Cr" if mcap else "N/A"
+        mcap_cr = f"₹{mcap / 1e7:,.0f} Cr" if mcap else None
 
         signals = []
         if upside_pct is not None:
@@ -281,70 +287,70 @@ async def fundamental_analysis(req: OppReq):
                 signals.append({
                     "category": "Analyst Target",
                     "sentiment": "positive",
-                    "headline": f"Significant Upside Potential: +{upside_pct:.1f}%",
+                    "headline": f"Mean target is {upside_pct:.1f}% above the price",
                     "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts} analysts tracking)."
                 })
             elif upside_pct < -10:
                 signals.append({
                     "category": "Analyst Target",
                     "sentiment": "caution",
-                    "headline": f"Price Ahead of Target: {upside_pct:.1f}%",
-                    "detail": f"Trading above mean target ₹{target_mean:.1f}."
+                    "headline": f"Mean target is {abs(upside_pct):.1f}% below the price",
+                    "detail": f"Consensus target is ₹{target_mean:.1f} vs current price ₹{cur_p:.1f} ({num_analysts} analysts tracking)."
                 })
 
         if rec in ("buy", "strong_buy"):
             signals.append({
-                "category": "Wall Street Consensus",
+                "category": "Analyst consensus",
                 "sentiment": "positive",
-                "headline": f"Strong Analyst Consensus: '{rec.upper()}'",
-                "detail": f"Majority of {num_analysts} covering analysts rate this stock as a Buy/Strong Buy."
+                "headline": "Analysts' average rating is positive",
+                "detail": f"The data source reports the average of {num_analysts} analyst ratings as '{rec.replace('_', ' ')}'. This is their view, not InvestEdge's."
             })
 
         if roe and roe > 18:
             signals.append({
                 "category": "Quality Metric",
                 "sentiment": "positive",
-                "headline": f"Exceptional Capital Efficiency (ROE: {roe:.1f}%)",
-                "detail": "Return on Equity exceeds 18%, indicating strong competitive moat and shareholder value creation."
+                "headline": f"Return on equity is {roe:.1f}%",
+                "detail": "Above the 18% threshold used here."
             })
 
         if rev_g and rev_g > 15:
             signals.append({
                 "category": "Growth Momentum",
                 "sentiment": "positive",
-                "headline": f"Accelerating Top-Line Growth (+{rev_g:.1f}% YoY)",
-                "detail": "Revenue is expanding at an above-average pace for its sector."
+                "headline": f"Revenue grew {rev_g:.1f}% year on year",
+                "detail": "Above the 15% threshold used here."
             })
 
         if pe and pe > 65:
             signals.append({
                 "category": "Valuation Watch",
                 "sentiment": "caution",
-                "headline": f"Premium Valuation: P/E {pe:.1f}x",
-                "detail": "Stock trades at an elevated earnings multiple; execution risk is high."
+                "headline": f"Trailing P/E is {pe:.1f}x",
+                "detail": "Above the 65x threshold used here."
             })
         elif pe and pe < 15 and pe > 0:
             signals.append({
-                "category": "Value Opportunity",
+                "category": "Low earnings multiple",
                 "sentiment": "positive",
-                "headline": f"Attractive Valuation: P/E {pe:.1f}x",
-                "detail": "Trading at a low trailing earnings multiple compared to historical peers."
+                "headline": f"Trailing P/E is {pe:.1f}x",
+                "detail": "Below the 15x threshold used here. A low multiple can also reflect expected problems."
             })
 
         if de and de > 150:
             signals.append({
                 "category": "Leverage Risk",
                 "sentiment": "caution",
-                "headline": f"High Debt-to-Equity: {de:.0f}%",
-                "detail": "Elevated financial leverage could compress margins in a rising rate environment."
+                "headline": f"Debt is {de:.0f}% of equity",
+                "detail": "Above the 150% threshold used here. Banks and lenders normally run higher."
             })
 
         return {
             "symbol": ticker,
             "display": req.symbol.upper(),
             "name": info.get("shortName") or info.get("longName") or ticker,
-            "sector": info.get("sector", "N/A"),
-            "industry": info.get("industry", "N/A"),
+            "sector": info.get("sector"),
+            "industry": info.get("industry"),
             "current_price": cur_p,
             "market_cap": mcap_cr,
             "analyst": {
@@ -358,10 +364,10 @@ async def fundamental_analysis(req: OppReq):
             "fundamentals": {
                 "pe": pe,
                 "forward_pe": fpe,
-                "roe": f"{roe:.1f}%" if roe else "N/A",
-                "revenue_growth": f"{rev_g:+.1f}%" if rev_g else "N/A",
-                "debt_equity": f"{de:.1f}" if de else "N/A",
-                "dividend_yield": f"{div_y:.2f}%" if div_y else "N/A",
+                "roe": f"{roe:.1f}%" if roe is not None else None,
+                "revenue_growth": f"{rev_g:+.1f}%" if rev_g is not None else None,
+                "debt_equity": f"{de:.1f}%" if de is not None else None,
+                "dividend_yield": f"{div_y:.2f}%" if div_y is not None else None,
             },
             "signals": signals,
             "source": fres.source,
@@ -418,22 +424,18 @@ def _fetch_single_portfolio_holding(h: Holding) -> dict:
         pnl      = round(current - invested, 2)
         pnl_pct  = round(pnl / invested * 100, 2) if invested else None
 
-        signal, reason = "hold", "No strong signal"
+        signal, reason = "neutral", "No threshold crossed"
         if rsi_v:
             if rsi_v > 72:
-                signal, reason = "review", f"RSI at {rsi_v:.0f}, above 72 (overbought reading)"
+                signal, reason = "overbought", f"RSI at {rsi_v:.0f}, above 72 (overbought reading)"
             elif rsi_v < 30:
-                signal, reason = "accumulate", f"RSI at {rsi_v:.0f}, below 30 (oversold reading)"
+                signal, reason = "oversold", f"RSI at {rsi_v:.0f}, below 30 (oversold reading)"
 
-        if signal == "hold" and cur_p and e50_v:
+        if signal == "neutral" and cur_p and e50_v:
             if cur_p < e50_v * 0.93:
-                signal, reason = "review", f"Price {((e50_v - cur_p)/e50_v*100):.1f}% below EMA50"
+                signal, reason = "below_trend", f"Price {((e50_v - cur_p)/e50_v*100):.1f}% below EMA50"
             elif cur_p > e20_v * 1.0 if e20_v else False:
-                signal, reason = "hold", "Price above EMA20"
-
-        sl_price = None
-        if cur_p and atr_v:
-            sl_price = round(cur_p - (2 * atr_v), 2)
+                signal, reason = "neutral", "Price above EMA20"
 
         return {
             "symbol": ticker.replace(".NS", "").replace(".BO", ""),
@@ -448,10 +450,11 @@ def _fetch_single_portfolio_holding(h: Holding) -> dict:
             "ema20": e20_v,
             "ema50": e50_v,
             "atr": atr_v,
-            "suggested_sl": sl_price,
             "signal": signal,
             "signal_reason": reason,
             "weight_pct": None,
+            "source": raw.attrs.get("source"),
+            "as_of": raw.attrs.get("as_of"),
         }
     except Exception as e:
         return {"symbol": h.symbol, "error": str(e)}
@@ -489,6 +492,8 @@ async def analyze_portfolio(req: PortfolioReq):
             "priced_count": len(priced),
             "unpriced": unpriced,
         },
+        "source": ", ".join(sorted({r["source"] for r in priced if r.get("source")})) or "market data unavailable",
+        "as_of": max((r["as_of"] for r in priced if r.get("as_of")), default=datetime.now(timezone.utc).isoformat()),
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 

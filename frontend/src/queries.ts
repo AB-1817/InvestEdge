@@ -109,7 +109,8 @@ export const useEarningsSetup = (symbol: string | null) =>
   });
 
 export interface FundamentalSignal {
-  type: string;
+  category: string;
+  headline: string;
   detail: string;
   sentiment: "positive" | "caution" | string;
 }
@@ -211,7 +212,7 @@ export interface HoldingRow {
   pnl?: number | null;
   pnl_pct?: number | null;
   weight_pct?: number | null;
-  signal?: "accumulate" | "hold" | "review" | string;
+  signal?: "oversold" | "neutral" | "overbought" | "below_trend" | null;
   signal_reason?: string;
 }
 export interface PortfolioResult {
@@ -230,14 +231,13 @@ export interface DoctorResult {
   score: number;
   grade: string;
   issues: string[];
-  suggestions: string[];
+  observations: string[];
   sector_allocation: Record<string, number>;
   regime: { regime?: string | null; description?: string; color?: string } & Partial<Unavailable>;
   allocation_summary?: string;
   relevant_news: { title: string; symbol?: string }[];
   risk_flags: RiskFlag[];
-  synthesized_advice?: string;
-  ai_advice?: string;
+  commentary?: string;
   source?: string;
   as_of?: string;
 }

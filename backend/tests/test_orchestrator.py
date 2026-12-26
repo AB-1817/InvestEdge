@@ -24,9 +24,9 @@ def _diag(h):
 
 
 async def _advice(regime):
-    news = AsyncMock(return_value=[{"symbol": "AAA.NS", "title": "AAA announces results", "publisher": "x"}])
+    news = AsyncMock(return_value=[{"symbol": "AAA", "title": "AAA announces results", "publisher": "x"}])
     with patch("routers.market.market_regime", regime), \
-         patch("common._fetch_news_titles", news), \
+         patch("orchestrator._headlines_for", news), \
          patch("orchestrator._fetch_single_holding_diag", side_effect=_diag), \
          patch("common._groq_chat", AsyncMock(return_value="")):
         return await orchestrator.get_contextual_advice(HOLDINGS)
