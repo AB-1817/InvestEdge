@@ -83,7 +83,28 @@ def test_production_accepts_a_migrated_database(pg_url, monkeypatch):
     reset_settings_cache()
     dbs.set_database_url(None)
     run(ensure_schema(production=True))
-    assert head_revision() == "0002"
+    assert head_revision() == "0003"
+
+
+def test_every_table_is_closed_to_supabases_public_api_role(pg_url):
+    """Supabase grants its public "anon" role access to new tables, so row level security has to stop it."""
+    url = _fresh_db(pg_url)
+    assert _alembic(url, "upgrade", "head").returncode == 0
+    eng = create_engine(url)
+    with eng.begin() as c:
+        open_tables = c.execute(text("SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace "
+                                     "AND NOT relrowsecurity")).scalars().all()
+        assert open_tables == []
+        c.execute(text("INSERT INTO saved_holdings (user_id, symbol, qty, avg_cost) VALUES ('u1', 'TCS', 1, 10)"))
+        c.execute(text("CREATE ROLE anon_stub"))
+        c.execute(text("GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon_stub"))
+        assert c.execute(text("SELECT count(*) FROM saved_holdings")).scalar_one() == 1      # the backend still reads
+        c.execute(text("SET LOCAL ROLE anon_stub"))
+        assert c.execute(text("SELECT count(*) FROM saved_holdings")).scalar_one() == 0      # the public role does not
+        c.execute(text("RESET ROLE"))
+        c.execute(text("DROP OWNED BY anon_stub"))
+        c.execute(text("DROP ROLE anon_stub"))
+    eng.dispose()
 
 
 def test_readyz_reports_database_ok():

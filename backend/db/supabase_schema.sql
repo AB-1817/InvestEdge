@@ -17,4 +17,5 @@ create policy broker_tokens_update on public.broker_tokens for update using (aut
 create policy broker_tokens_delete on public.broker_tokens for delete using (auth.uid() = user_id);
 
 -- Conversations, signals, metrics and RAG chunks are owned by Alembic (backend/migrations). The API connects
--- with a normal database role and filters by user_id in code; they are not exposed through PostgREST.
+-- as the role that owns them and filters by user_id in code. Migration 0003 turns on row level security with no
+-- policies, so Supabase's REST API (reachable with the publishable key) returns none of their rows.
